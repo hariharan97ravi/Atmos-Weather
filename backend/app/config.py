@@ -17,6 +17,8 @@ class Settings(BaseSettings):
 
     upstream_daily_limit: int = 10000
     upstream_soft_ratio: float = 0.8
+    upstream_minute_limit: int = 600
+    upstream_hour_limit: int = 5000
 
     origin_secret: str | None = None
     allowed_origins: list[str] = ["http://localhost:5173"]

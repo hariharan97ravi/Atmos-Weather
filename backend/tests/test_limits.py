@@ -209,3 +209,85 @@ def test_budget_rejects_invalid_cost(cost: float) -> None:
     with pytest.raises(ValueError):
         budget.record(cost)
     assert budget.allow()
+
+
+def windowed(window: FakeClock, **limits: int) -> UpstreamBudget:
+    return UpstreamBudget(
+        10_000, 0.8, FakeClock(utc(1, 12)), window_clock=window, **limits
+    )
+
+
+def test_budget_blocks_at_480_per_minute_with_weighted_cost() -> None:
+    clock = FakeClock()
+    budget = windowed(clock, minute_limit=600, hour_limit=5000)
+    budget.record(479)
+    assert budget.allow()
+    assert budget.retry_after_s() == 0
+    budget.record(1)
+    assert not budget.allow()
+    assert budget.retry_after_s() == 60
+    clock.now += 59.5
+    assert not budget.allow()
+    assert budget.retry_after_s() == 1
+    clock.now += 0.5
+    assert budget.allow()
+
+
+def test_budget_minute_window_slides() -> None:
+    clock = FakeClock()
+    budget = windowed(clock, minute_limit=10)  # blocks at 8
+    budget.record(5)
+    clock.now += 30
+    budget.record(5)
+    assert budget.retry_after_s() == 30
+    clock.now += 30
+    assert budget.allow()  # only the second 5 is left
+
+
+def test_budget_retry_after_waits_until_enough_cost_expires() -> None:
+    clock = FakeClock()
+    budget = windowed(clock, minute_limit=10)
+    budget.record(1)
+    clock.now += 10
+    budget.record(8)
+    # dropping the first call still leaves 8, so the second must expire too
+    assert budget.retry_after_s() == 60
+
+
+def test_budget_blocks_at_4000_per_hour() -> None:
+    clock = FakeClock()
+    budget = windowed(clock, minute_limit=600, hour_limit=5000)
+    for _ in range(10):
+        budget.record(400)
+        clock.now += 61
+    assert not budget.allow()
+    assert budget.retry_after_s() == 3600 - 610
+    clock.now += 3600 - 610
+    assert budget.allow()
+
+
+def test_budget_daily_block_reports_seconds_to_utc_midnight() -> None:
+    clock = FakeClock(utc(1, 23, 0))
+    budget = UpstreamBudget(
+        10, 0.8, clock, minute_limit=600, hour_limit=5000, window_clock=FakeClock()
+    )
+    budget.record(8)
+    assert budget.retry_after_s() == 3600
+    clock.now = utc(1, 23, 59, 59) + 0.5
+    assert budget.retry_after_s() == 1
+    clock.now = utc(2, 0)
+    assert budget.retry_after_s() == 0
+
+
+def test_budget_daily_count_survives_window_expiry() -> None:
+    clock = FakeClock()
+    budget = UpstreamBudget(
+        10, 0.8, FakeClock(utc(1, 12)), minute_limit=600, window_clock=clock
+    )
+    budget.record(8)
+    clock.now += 7200
+    assert not budget.allow()
+
+
+def test_budget_zero_window_limit_blocks_from_the_start() -> None:
+    assert not windowed(FakeClock(), minute_limit=0).allow()

@@ -30,6 +30,8 @@ def test_settings_defaults_match_spec(monkeypatch: pytest.MonkeyPatch) -> None:
         "distinct_cells_per_hour": 30,
         "upstream_daily_limit": 10000,
         "upstream_soft_ratio": 0.8,
+        "upstream_minute_limit": 600,
+        "upstream_hour_limit": 5000,
         "origin_secret": None,
         "allowed_origins": ["http://localhost:5173"],
     }

@@ -96,7 +96,8 @@ class SlidingWindowLimiter:
         """Number of keys currently tracked."""
         return len(self._keys)
 
-    def check(self, key: str) -> LimitResult:
+    def check(self, key: str, count: bool = True) -> LimitResult:
+        """With `count=False`, report whether a call would be allowed."""
         now = self._clock()
         calls = self._keys.get(key, now)
         if calls is None:
@@ -105,8 +106,9 @@ class SlidingWindowLimiter:
             calls.popleft()
         if len(calls) >= self._max_calls:
             return _rejected(calls[0], now, self._window_s)
-        calls.append(now + self._window_s)
-        self._keys.put(key, calls)
+        if count:
+            calls.append(now + self._window_s)
+            self._keys.put(key, calls)
         return LimitResult(True, 0)
 
 
