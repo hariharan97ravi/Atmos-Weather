@@ -184,3 +184,28 @@ def test_limiters_reject_non_positive_config(
     max_count, window_s, max_keys = args
     with pytest.raises(ValueError):
         cls(max_count, window_s, FakeClock(), max_keys=max_keys)
+
+
+def test_budget_sums_fractional_costs() -> None:
+    budget = UpstreamBudget(limit=10_000, soft_ratio=0.8, clock=FakeClock())
+    for _ in range(5_332):
+        budget.record(1.5)  # 7998
+    budget.record(1.5)  # 7999.5
+    assert budget.allow()
+    budget.record(0.5)  # 8000
+    assert not budget.allow()
+
+
+def test_budget_float_noise_does_not_allow_an_extra_call() -> None:
+    budget = UpstreamBudget(limit=1, soft_ratio=1.0, clock=FakeClock())
+    for _ in range(10):
+        budget.record(0.1)  # sums to 0.9999999999999999
+    assert not budget.allow()
+
+
+@pytest.mark.parametrize("cost", [0.0, -1.0, float("nan"), float("inf")])
+def test_budget_rejects_invalid_cost(cost: float) -> None:
+    budget = UpstreamBudget(limit=1, soft_ratio=1.0, clock=FakeClock())
+    with pytest.raises(ValueError):
+        budget.record(cost)
+    assert budget.allow()
