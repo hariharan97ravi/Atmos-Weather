@@ -115,6 +115,7 @@ async def test_air_quality_and_search_cost_one(
         httpx.Response(302, headers={"location": "https://example.com"}),
         httpx.Response(200, text="not json"),
         httpx.Response(200, json=[1, 2]),
+        pytest.param(httpx.Response(200, text="[" * 200_000), id="deep-json"),
         httpx.ReadTimeout("timed out"),
         httpx.ConnectError("no route"),
     ],

@@ -7,15 +7,18 @@ import pytest
 
 from app.schemas.weather import Condition, Units, WeatherResponse
 from app.services.normalize import (
+    _local_date,
     normalize_air_quality,
     normalize_forecast,
     normalize_places,
     wmo_to_condition,
 )
+from app.services.openmeteo import UpstreamError
 
 FIXTURES = Path(__file__).parent / "fixtures"
 # 08:50 UTC is 14:20 in Asia/Kolkata
 NOW = datetime(2026, 12, 1, 8, 50, tzinfo=UTC)
+HUGE = 10**400
 
 
 def load(name: str) -> dict[str, Any]:
@@ -180,7 +183,9 @@ def test_null_fields_become_none() -> None:
     assert len(result.hourly) == 24
     assert all(point.temp is None for point in result.hourly)
     assert all(point.is_day is None for point in result.hourly)
-    assert all(point.precip_probability is None for point in result.hourly)
+    # the short array reaches only the first emitted hour
+    assert result.hourly[0].precip_probability == 5
+    assert all(point.precip_probability is None for point in result.hourly[1:])
     assert len(result.daily) == 10
     assert result.daily[0].temp_max == 31
     assert all(day.temp_max is None for day in result.daily[1:])
@@ -194,17 +199,137 @@ def test_null_fields_become_none() -> None:
         {},
         {"current": None, "hourly": None, "daily": None, "timezone": None},
         {"current": [], "hourly": {"time": None}, "daily": {"time": "x"}},
-        {"timezone": "Not/AZone", "utc_offset_seconds": None},
-        {"timezone": "../x", "utc_offset_seconds": 10**12},
+        {"current": {"time": 1796112000, "interval": 900}},
+        {"current": {"temperature_2m": None}, "daily": {"temperature_2m_max": [1]}},
     ],
 )
-def test_missing_or_malformed_sections_never_raise(raw: dict[str, Any]) -> None:
+def test_payload_without_current_or_hourly_data_is_an_upstream_error(
+    raw: dict[str, Any],
+) -> None:
+    with pytest.raises(UpstreamError):
+        normalize_forecast(raw, NOW)
+
+
+def test_hourly_data_outside_the_window_is_not_usable() -> None:
+    raw = load("forecast")
+    del raw["current"]
+    with pytest.raises(UpstreamError):
+        normalize_forecast(raw, NOW + timedelta(days=30))
+
+
+@pytest.mark.parametrize("keep", ["current", "hourly"])
+def test_current_or_hourly_alone_is_enough(keep: str) -> None:
+    full = load("forecast")
+    raw = {key: full[key] for key in ("utc_offset_seconds", "timezone", keep)}
     result = normalize_forecast(raw, NOW)
-    assert result.current.temp is None
+    assert len(result.hourly) == 24
+    assert len(result.daily) == 10
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {},
+        {"hourly": None, "daily": None, "timezone": None},
+        {"hourly": {"time": None}, "daily": {"time": "x"}},
+        {"timezone": "Not/AZone", "utc_offset_seconds": None},
+        {"timezone": "../x", "utc_offset_seconds": 10**12},
+        {"timezone": chr(0xD800)},
+    ],
+)
+def test_missing_or_malformed_sections_never_raise(extra: dict[str, Any]) -> None:
+    result = normalize_forecast({"current": {"temperature_2m": 1}, **extra}, NOW)
+    assert result.current.temp == 1
     assert len(result.hourly) == 24
     assert len(result.daily) == 10
     assert result.timezone == "UTC"
     assert result.hourly[0].time.isoformat() == "2026-12-01T08:00:00+00:00"
+
+
+@pytest.mark.parametrize("offset", [None, "19800", 10**12, HUGE])
+def test_offset_falls_back_to_the_zone(offset: object) -> None:
+    raw = load("forecast")
+    raw["utc_offset_seconds"] = offset
+    result = normalize_forecast(raw, NOW)
+    assert result.hourly[0].time.isoformat() == "2026-12-01T14:00:00+05:30"
+    assert result.hourly[0].temp == 20.14
+    assert result.daily[0].date == date(2026, 12, 1)
+    assert result.daily[0].temp_max == 30
+
+
+def test_huge_integers_become_none() -> None:
+    raw = load("forecast")
+    raw["current"]["temperature_2m"] = HUGE
+    raw["current"]["weather_code"] = -HUGE
+    raw["hourly"]["temperature_2m"][14] = HUGE
+    raw["daily"]["time"][1] = HUGE
+    raw["daily"]["sunrise"][0] = HUGE
+    result = normalize_forecast(raw, NOW)
+    assert result.current.temp is None
+    assert result.current.condition == Condition.cloudy
+    assert result.hourly[0].temp is None
+    assert result.daily[1].temp_max is None
+    assert result.sunrise is None
+
+    air = normalize_air_quality({"current": {"us_aqi": HUGE, "pm2_5": HUGE}})
+    assert (air.aqi, air.pm2_5, air.main_pollutant) == (None, None, None)
+
+    places = normalize_places(
+        {
+            "results": [
+                {"name": "Bad", "latitude": HUGE, "longitude": 1},
+                {"name": "Good", "latitude": 1, "longitude": 2},
+            ]
+        }
+    )
+    assert [place.name for place in places] == ["Good"]
+
+
+@pytest.mark.parametrize(
+    ("stamp", "offset"),
+    [
+        (253402300799, 19800),  # last second of year 9999
+        (-62135596800, -18000),  # first second of year 1
+        (1e300, 19800),
+    ],
+)
+def test_daily_time_at_the_edge_of_the_calendar_is_ignored(
+    stamp: float, offset: int
+) -> None:
+    raw = load("forecast")
+    raw["utc_offset_seconds"] = offset
+    raw["daily"]["time"][0] = stamp
+    result = normalize_forecast(raw, NOW)
+    assert len(result.daily) == 10
+    assert any(day.temp_max is not None for day in result.daily)
+
+
+def test_daily_date_arithmetic_is_guarded() -> None:
+    # tested directly: on Windows, fromtimestamp rejects far dates much earlier
+    assert _local_date(253402300799, 19800) is None
+    assert _local_date(-62135596800, -18000) is None
+    assert _local_date(1e300, 0) is None
+    assert _local_date(None, 0) is None
+    assert _local_date(1796063400, 19800) == date(2026, 12, 1)
+
+
+def test_unencodable_text_is_rejected() -> None:
+    lone, other = chr(0xD800), "a" + chr(0xDFFF)
+    point = {"latitude": 1, "longitude": 2}
+    raw = {
+        "results": [
+            {"name": lone, **point},
+            {"name": "Ok", "admin1": other, "country": lone, **point},
+            {"name": chr(0x1F600), **point},
+        ]
+    }
+    places = normalize_places(raw)
+    assert [(p.name, p.admin, p.country) for p in places] == [
+        ("Ok", None, None),
+        (chr(0x1F600), None, None),
+    ]
+    for place in places:
+        place.model_dump_json()
 
 
 def test_non_finite_and_non_numeric_values_become_none() -> None:

@@ -125,7 +125,7 @@ class OpenMeteoClient:
             data = response.json()
         except httpx.HTTPError as error:
             raise UpstreamError(f"{what}: {type(error).__name__}") from None
-        except ValueError:
+        except (ValueError, RecursionError):  # RecursionError: deeply nested
             raise UpstreamError(f"{what}: invalid JSON") from None
         if not isinstance(data, dict):
             raise UpstreamError(f"{what}: unexpected JSON")
