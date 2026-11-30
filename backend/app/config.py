@@ -1,0 +1,22 @@
+from pydantic_settings import BaseSettings
+
+
+class Settings(BaseSettings):
+    """All limits and TTLs; each can be overridden by the matching env var."""
+
+    app_env: str = "development"
+
+    forecast_ttl_s: int = 600
+    air_quality_ttl_s: int = 1800
+    search_ttl_s: int = 86400
+    stale_ttl_s: int = 86400
+
+    rate_limit_per_min: int = 60
+    search_limit_per_min: int = 20
+    distinct_cells_per_hour: int = 30
+
+    upstream_daily_limit: int = 10000
+    upstream_soft_ratio: float = 0.8
+
+    origin_secret: str | None = None
+    allowed_origins: list[str] = ["http://localhost:5173"]
