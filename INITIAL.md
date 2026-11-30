@@ -26,7 +26,7 @@
 
 | Layer | Choice |
 |-------|--------|
-| Backend | FastAPI + Python 3.11+ (thin proxy: fetch, cache, rate-limit, hide keys) |
+| Backend | FastAPI + Python 3.12, in a project-local virtual environment (thin proxy: fetch, cache, rate-limit, hide keys) |
 | Frontend | React + TypeScript + Vite, installable PWA (service worker, offline last forecast) |
 | UI | Tailwind + Framer Motion; Lottie for character animation; Canvas/WebGL (or CSS) for weather scenes |
 | Database | None in v1 (stateless). Saved places and settings stay on the device (IndexedDB/localStorage) |

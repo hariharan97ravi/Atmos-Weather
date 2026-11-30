@@ -6,12 +6,13 @@
 
 **Architecture:** React PWA talks only to our FastAPI proxy. The proxy rounds coordinates to a ~0.1 degree grid, serves from a TTL cache (stale fallback), enforces per-IP limits and an upstream daily-budget guard, and calls Open-Meteo. Cloudflare (free) sits in front for CDN caching and edge rate limits. Cache and limiter sit behind small interfaces so Redis can be swapped in later. Reverse geocoding (coordinates to place name) happens in the browser via BigDataCloud's client-side endpoint, so the proxy never sees precise coordinates.
 
-**Tech Stack:** Python 3.11+, FastAPI, Pydantic v2, httpx, structlog, pytest; React, TypeScript, Vite, Tailwind, Framer Motion, lottie-web, Vitest, vite-plugin-pwa; Docker; GitHub Actions; Cloudflare Pages + CDN; Google Cloud Run (origin, to be confirmed at deploy time); k6.
+**Tech Stack:** Python 3.12, FastAPI, Pydantic v2, httpx, structlog, pytest; React, TypeScript, Vite, Tailwind, Framer Motion, lottie-web, Vitest, vite-plugin-pwa; Docker; GitHub Actions; Cloudflare Pages + CDN; Google Cloud Run (origin, to be confirmed at deploy time); k6.
 
 **Spec:** `INITIAL.md` (same folder). Rules in `CLAUDE.md`. Layer skills and agents are in the kit's `skills/` and `agents/` folders.
 
 ## Global Constraints
 
+- Python 3.12 only, in a project-local virtual environment at `backend/.venv` (git-ignored); nothing is installed into the system Python. Pin it with `backend/.python-version` containing `3.12`, set mypy `python_version = "3.12"` and ruff `target-version = "py312"`, and use `python:3.12-slim` as the Docker base image and CI `python-version: "3.12"`.
 - Weather source: Open-Meteo free API. Limits: under 10,000 calls/day, 5,000/hour, 600/minute. Non-commercial use only, CC BY 4.0 attribution shown in the app. Because of this, the app must never carry ads or charge users.
 - Coordinates are rounded to a ~0.1 degree grid before caching and upstream calls. Precise coordinates are never logged or stored.
 - Cache lifetimes: forecast 10 min, air quality 30 min, city search 24 h. Stale data is served (with `stale: true`) when upstream fails or the budget guard trips.
@@ -80,7 +81,7 @@ loadtest/k6-smoke.js   docs/{DEPLOY,SECURITY,RUNBOOK,ASSETS,LAYER-SCORECARD}.md
 
 - [ ] **Step 1: Write failing tests** `test_health_returns_ok` (GET `/health` -> 200 `{"status":"ok"}`), `test_ready_returns_ok` (GET `/ready` -> 200), `test_settings_defaults_match_spec` (assert the values above).
 - [ ] **Step 2: Run** `pytest backend/tests/test_health.py -v`. Expected: FAIL (module missing).
-- [ ] **Step 3: Implement** `create_app`, `Settings`, health router.
+- [ ] **Step 3: Implement** `create_app`, `Settings`, health router. Also create `backend/.python-version`, `backend/pyproject.toml` (ruff, mypy and pytest settings from the constraints above) and a root `.gitignore` covering `backend/.venv`, `node_modules` and `.env`.
 - [ ] **Step 4: Run** the same command. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(api): skeleton, settings, health endpoints`.
 
