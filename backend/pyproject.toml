@@ -1,7 +1,7 @@
 # pytest settings live in pytest.ini, which would override a [tool.pytest.ini_options] table here.
 
 [tool.ruff]
-target-version = "py312"
+target-version = "py311"
 
 [tool.mypy]
-python_version = "3.12"
+python_version = "3.11"
