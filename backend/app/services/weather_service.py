@@ -1,11 +1,14 @@
 """Serves upstream data through the cache, within the upstream budget.
 
-Order: fresh cache, budget check, upstream call, cache set. When the budget is
-spent or upstream fails, an expired entry is served if there is one.
+Order: fresh cache, cooldown and budget check, upstream call, cache set. When a
+call is not allowed or fails, an expired entry is served if there is one.
 """
 
 import asyncio
+import math
+import time
 from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
@@ -31,6 +34,15 @@ _PLACES = TypeAdapter(list[PlaceResult])
 Fetch = Callable[[], Awaitable[Any]]
 
 
+@dataclass
+class _Upstream:
+    """One Open-Meteo host: where its answers are cached, what limits calls to it."""
+
+    cache: Cache
+    budgets: tuple[UpstreamBudget, ...]
+    down_until: float = 0.0
+
+
 class WeatherService:
     """Cached values are shared between requests and must never be mutated.
 
@@ -41,13 +53,20 @@ class WeatherService:
         self,
         client: OpenMeteoClient,
         cache: Cache,
+        search_cache: Cache,
         budget: UpstreamBudget,
+        search_budget: UpstreamBudget,
         settings: Settings,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._client = client
-        self._cache = cache
-        self._budget = budget
         self._settings = settings
+        self.clock = clock  # times the cooldown; must never go backwards
+        self._forecast = _Upstream(cache, (budget,))
+        self._air = _Upstream(cache, (budget,))
+        # Its own cache and an extra budget: a search flood must not evict
+        # forecasts or use up the day's calls.
+        self._search = _Upstream(search_cache, (budget, search_budget))
         # One refresh per key at a time; entries are removed when it finishes.
         self._in_flight: dict[str, asyncio.Task[tuple[Any, bool]]] = {}
 
@@ -59,7 +78,9 @@ class WeatherService:
             raw = await self._client.forecast(round_coord(lat), round_coord(lon), units)
             return normalize_forecast(raw, datetime.now(UTC)).model_dump(mode="json")
 
-        value, stale = await self._cached(key, self._settings.forecast_ttl_s, fetch)
+        value, stale = await self._cached(
+            self._forecast, key, self._settings.forecast_ttl_s, fetch
+        )
         return WeatherResponse.model_validate(value | {"stale": stale})
 
     async def get_air_quality(
@@ -76,7 +97,10 @@ class WeatherService:
             return normalize_air_quality(raw).model_dump(mode="json")
 
         value, stale = await self._cached(
-            cell_key(lat, lon, "air"), self._settings.air_quality_ttl_s, fetch
+            self._air,
+            cell_key(lat, lon, "air"),
+            self._settings.air_quality_ttl_s,
+            fetch,
         )
         return AirQualityResponse.model_validate(value), stale
 
@@ -93,17 +117,24 @@ class WeatherService:
             return _PLACES.dump_python(places, mode="json")
 
         value, stale = await self._cached(
-            f"search:{q.casefold()}", self._settings.search_ttl_s, fetch
+            self._search,
+            f"search:{q.casefold()}",
+            self._settings.search_ttl_s,
+            fetch,
         )
         return _PLACES.validate_python(value), stale
 
-    async def _cached(self, key: str, ttl_s: int, fetch: Fetch) -> tuple[Any, bool]:
-        entry = await self._cache.get(key)
+    async def _cached(
+        self, upstream: _Upstream, key: str, ttl_s: int, fetch: Fetch
+    ) -> tuple[Any, bool]:
+        entry = await upstream.cache.get(key)
         if entry is not None and entry.fresh:
             return entry.value, False
         task = self._in_flight.get(key)
         if task is None:
-            task = asyncio.create_task(self._refresh(key, ttl_s, fetch, entry))
+            task = asyncio.create_task(
+                self._refresh(upstream, key, ttl_s, fetch, entry)
+            )
             self._in_flight[key] = task
             task.add_done_callback(lambda done: self._finished(key, done))
         # Shielded: one cancelled request must not cancel the others' refresh.
@@ -115,18 +146,29 @@ class WeatherService:
             task.exception()  # marked as seen even if every waiter was cancelled
 
     async def _refresh(
-        self, key: str, ttl_s: int, fetch: Fetch, entry: CacheEntry | None
+        self,
+        upstream: _Upstream,
+        key: str,
+        ttl_s: int,
+        fetch: Fetch,
+        entry: CacheEntry | None,
     ) -> tuple[Any, bool]:
         # The client records the cost before its first await, so concurrent
         # refreshes cannot all pass this check on the same remaining budget.
-        retry_after = self._budget.retry_after_s()
-        if not retry_after:
+        retry_after = max(
+            math.ceil(upstream.down_until - self.clock()),
+            *(budget.retry_after_s() for budget in upstream.budgets),
+        )
+        if retry_after <= 0:
             try:
                 value = await fetch()
-            except UpstreamError:
+            except UpstreamError as error:
+                if error.outage:
+                    cooldown_s = self._settings.upstream_cooldown_s
+                    upstream.down_until = self.clock() + cooldown_s
                 retry_after = UPSTREAM_RETRY_S
             else:
-                await self._cache.set(key, value, ttl_s, self._settings.stale_ttl_s)
+                await upstream.cache.set(key, value, ttl_s, self._settings.stale_ttl_s)
                 return value, False
         if entry is None:
             raise BusyError(retry_after)

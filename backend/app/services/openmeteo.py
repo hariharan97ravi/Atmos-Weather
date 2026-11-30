@@ -55,7 +55,15 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 
 
 class UpstreamError(Exception):
-    """Open-Meteo did not return a usable response."""
+    """Open-Meteo did not return a usable response.
+
+    `outage` is true when it could not be reached, or answered 429 or 5xx. A bad
+    request or payload is not one, as a caller might be able to provoke it.
+    """
+
+    def __init__(self, message: str, outage: bool = False) -> None:
+        super().__init__(message)
+        self.outage = outage
 
 
 class CallBudget(Protocol):
@@ -77,9 +85,15 @@ def _call_cost(params: dict[str, str | int | float]) -> float:
 
 
 class OpenMeteoClient:
-    def __init__(self, http: httpx.AsyncClient, budget: CallBudget) -> None:
+    def __init__(
+        self,
+        http: httpx.AsyncClient,
+        budget: CallBudget,
+        search_budget: CallBudget | None = None,
+    ) -> None:
         self._http = http
         self._budget = budget
+        self._search_budget = search_budget
 
     async def forecast(self, lat: float, lon: float, units: Units) -> dict[str, Any]:
         params: dict[str, str | int | float] = {
@@ -110,7 +124,10 @@ class OpenMeteoClient:
         return await self._get("air quality", AIR_QUALITY_URL, params)
 
     async def search(self, q: str) -> dict[str, Any]:
-        return await self._get("search", SEARCH_URL, {"name": q, "count": 10})
+        params: dict[str, str | int | float] = {"name": q, "count": 10}
+        if self._search_budget is not None:
+            self._search_budget.record(_call_cost(params))
+        return await self._get("search", SEARCH_URL, params)
 
     async def _get(
         self, what: str, url: str, params: dict[str, str | int | float]
@@ -121,10 +138,16 @@ class OpenMeteoClient:
         try:
             response = await self._http.get(url, params=params, timeout=TIMEOUT_S)
             if not response.is_success:
-                raise UpstreamError(f"{what}: HTTP {response.status_code}")
+                status = response.status_code
+                raise UpstreamError(
+                    f"{what}: HTTP {status}", outage=status == 429 or status >= 500
+                )
             data = response.json()
         except httpx.HTTPError as error:
-            raise UpstreamError(f"{what}: {type(error).__name__}") from None
+            raise UpstreamError(
+                f"{what}: {type(error).__name__}",
+                outage=isinstance(error, httpx.TransportError),
+            ) from None
         except (ValueError, RecursionError):  # RecursionError: deeply nested
             raise UpstreamError(f"{what}: invalid JSON") from None
         if not isinstance(data, dict):

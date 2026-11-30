@@ -32,6 +32,8 @@ def test_settings_defaults_match_spec(monkeypatch: pytest.MonkeyPatch) -> None:
         "upstream_soft_ratio": 0.8,
         "upstream_minute_limit": 600,
         "upstream_hour_limit": 5000,
+        "upstream_cooldown_s": 20,
+        "search_daily_budget": 1000,
         "origin_secret": None,
         "allowed_origins": ["http://localhost:5173"],
     }

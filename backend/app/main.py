@@ -13,6 +13,8 @@ from app.routers import health, places, weather
 from app.services.openmeteo import TIMEOUT_S, OpenMeteoClient
 from app.services.weather_service import WeatherService
 
+SEARCH_CACHE_ENTRIES = 1000
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -36,11 +38,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         minute_limit=settings.upstream_minute_limit,
         hour_limit=settings.upstream_hour_limit,
     )
+    # No soft ratio: this is our own cap on search's share of the daily budget.
+    state.search_budget = UpstreamBudget(settings.search_daily_budget, 1.0)
     state.request_limiter = SlidingWindowLimiter(settings.rate_limit_per_min, 60)
     state.search_limiter = SlidingWindowLimiter(settings.search_limit_per_min, 60)
     state.cells_limiter = DistinctCellsLimiter(settings.distinct_cells_per_hour, 3600)
     state.weather_service = WeatherService(
-        OpenMeteoClient(state.http, state.budget), MemoryCache(), state.budget, settings
+        OpenMeteoClient(state.http, state.budget, state.search_budget),
+        MemoryCache(),
+        MemoryCache(max_entries=SEARCH_CACHE_ENTRIES),
+        state.budget,
+        state.search_budget,
+        settings,
     )
 
     register_exception_handlers(app)

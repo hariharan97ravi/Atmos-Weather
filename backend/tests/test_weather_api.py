@@ -235,7 +235,7 @@ def test_upstream_failure_serves_stale_with_flag(
         failure,
         failure,
     ]
-    with running(forecast_ttl_s=0) as client:
+    with running(forecast_ttl_s=0, upstream_cooldown_s=0) as client:
         warm = client.get(WEATHER_URL)
         stale = client.get(WEATHER_URL)
         again = client.get(WEATHER_URL)
@@ -478,7 +478,7 @@ async def test_concurrent_failure_is_shared_and_leaves_nothing_behind(
 ) -> None:
     route = upstream.get(url__startswith=FORECAST)
     route.side_effect = slow(httpx.Response(500))
-    app = create_app(Settings())
+    app = create_app(Settings(upstream_cooldown_s=0))
     weather = app.state.weather_service
     results = await asyncio.gather(
         *(weather.get_weather(1.0, 2.0, "metric") for _ in range(5)),
@@ -510,3 +510,169 @@ async def test_cancelled_waiter_does_not_cancel_the_shared_call(
     assert route.call_count == 1
     assert not weather._in_flight
     await app.state.http.aclose()
+
+
+class FakeClock:
+    def __init__(self) -> None:
+        self.now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def fake_cooldown_clock(client: TestClient) -> FakeClock:
+    clock = FakeClock()
+    app_state(client).weather_service.clock = clock
+    return clock
+
+
+@pytest.mark.parametrize(
+    "outage",
+    [
+        httpx.ConnectError("down"),
+        httpx.ReadTimeout("slow"),
+        httpx.Response(500),
+        httpx.Response(503),
+        httpx.Response(429),
+    ],
+)
+def test_outage_starts_a_cooldown_without_upstream_calls(
+    outage: httpx.Response | Exception, upstream: respx.MockRouter
+) -> None:
+    route = upstream.get(url__startswith=FORECAST)
+    route.side_effect = [outage, httpx.Response(200, json=load("forecast"))]
+    with running() as client:
+        clock = fake_cooldown_clock(client)
+        assert_busy(client.get(WEATHER_URL), retry_after=60)
+        assert_busy(client.get("/api/v1/weather?lat=1&lon=2"), retry_after=20)
+        clock.now += 19.5
+        assert_busy(client.get(WEATHER_URL), retry_after=1)
+        assert route.call_count == 1
+        clock.now += 0.5
+        assert client.get(WEATHER_URL).status_code == 200
+    assert route.call_count == 2
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        httpx.Response(400),
+        httpx.Response(404),
+        httpx.Response(302),
+        httpx.Response(200, text="not json"),
+        httpx.Response(200, json=[1]),
+        httpx.Response(200, json={}),
+        httpx.DecodingError("bad gzip"),
+    ],
+)
+def test_bad_responses_do_not_start_a_cooldown(
+    failure: httpx.Response | Exception, upstream: respx.MockRouter
+) -> None:
+    route = upstream.get(url__startswith=FORECAST)
+    route.side_effect = [failure, failure]
+    with running() as client:
+        assert_busy(client.get(WEATHER_URL), retry_after=60)
+        assert_busy(client.get(WEATHER_URL), retry_after=60)
+    assert route.call_count == 2
+
+
+def test_cooldown_serves_stale_without_calling_upstream(
+    upstream: respx.MockRouter,
+) -> None:
+    route = upstream.get(url__startswith=FORECAST)
+    route.side_effect = [
+        httpx.Response(200, json=load("forecast")),
+        httpx.Response(500),
+    ]
+    with running(forecast_ttl_s=0) as client:
+        client.get(WEATHER_URL)
+        assert client.get(WEATHER_URL).json()["stale"] is True
+        during = client.get(WEATHER_URL)
+    assert during.status_code == 200
+    assert during.json()["stale"] is True
+    assert route.call_count == 2
+
+
+def test_cooldown_is_per_upstream(
+    upstream: respx.MockRouter, air: respx.Route, search: respx.Route
+) -> None:
+    forecast = upstream.get(url__startswith=FORECAST).respond(500)
+    with running() as client:
+        assert_busy(client.get(WEATHER_URL))
+        assert client.get(AIR_URL).status_code == 200
+        assert client.get(f"{SEARCH_PATH}?q=chennai").status_code == 200
+    assert (forecast.call_count, air.call_count, search.call_count) == (1, 1, 1)
+
+
+def test_cooldown_length_is_a_setting(upstream: respx.MockRouter) -> None:
+    upstream.get(url__startswith=FORECAST).respond(500)
+    with running(upstream_cooldown_s=5) as client:
+        fake_cooldown_clock(client)
+        client.get(WEATHER_URL)
+        assert_busy(client.get(WEATHER_URL), retry_after=5)
+
+
+def seconds_to_utc_midnight() -> float:
+    return 86400 - time.time() % 86400
+
+
+def test_search_budget_limits_only_search(
+    forecast: respx.Route, air: respx.Route, search: respx.Route
+) -> None:
+    with running(search_daily_budget=2, search_ttl_s=0) as client:
+        for q in ("chennai", "delhi"):
+            assert client.get(SEARCH_PATH, params={"q": q}).status_code == 200
+        cold = client.get(SEARCH_PATH, params={"q": "mumbai"})
+        warm = client.get(SEARCH_PATH, params={"q": "chennai"})
+        assert client.get(WEATHER_URL).status_code == 200
+        assert client.get(AIR_URL).status_code == 200
+    assert_busy(cold)
+    assert abs(cold.json()["retry_after"] - seconds_to_utc_midnight()) <= 2
+    assert warm.status_code == 200
+    assert warm.headers["cache-control"] == "public, max-age=60"
+    assert search.call_count == 2
+
+
+def test_only_search_calls_count_against_the_search_budget(
+    forecast: respx.Route, air: respx.Route, search: respx.Route
+) -> None:
+    with running(search_daily_budget=1) as client:
+        client.get(WEATHER_URL)
+        client.get(AIR_URL)
+        assert client.get(SEARCH_PATH, params={"q": "chennai"}).status_code == 200
+
+
+def test_search_calls_also_count_against_the_global_budget(
+    search: respx.Route,
+) -> None:
+    with running(upstream_daily_limit=1) as client:
+        assert client.get(SEARCH_PATH, params={"q": "chennai"}).status_code == 200
+        assert_busy(client.get(WEATHER_URL))
+
+
+def test_search_has_its_own_smaller_cache() -> None:
+    with running() as client:
+        weather = app_state(client).weather_service
+    assert weather._search.cache is not weather._forecast.cache
+    assert weather._air.cache is weather._forecast.cache
+    assert weather._search.cache.max_entries == 1000
+    assert weather._forecast.cache.max_entries == 5000
+
+
+@pytest.mark.parametrize(
+    ("path", "method"),
+    [(WEATHER_URL, "get_weather"), (AIR_URL, "get_air_quality")],
+)
+def test_only_rounded_coordinates_reach_the_service(
+    path: str, method: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: list[tuple[float, float]] = []
+
+    async def spy(lat: float, lon: float, *args: object) -> None:
+        seen.append((lat, lon))
+        raise BusyError(1)
+
+    with running() as client:
+        monkeypatch.setattr(app_state(client).weather_service, method, spy)
+        client.get(path)
+    assert seen == [(13.1, 80.3)]

@@ -6,7 +6,7 @@ from typing import Annotated
 
 from fastapi import Depends, Query, Request
 
-from app.cache.base import cell_key
+from app.cache.base import cell_key, round_coord
 from app.exceptions import RateLimitedError
 from app.limits.ratelimit import SlidingWindowLimiter
 from app.services.weather_service import WeatherService
@@ -50,12 +50,15 @@ async def limited_coords(
     lat: Latitude,
     lon: Longitude,
 ) -> tuple[float, float]:
-    """Validated coordinates, counted against the distinct-cells limit."""
+    """Validated, then rounded: precise coordinates go no further into the app.
+
+    Counted against the distinct-cells limit.
+    """
     # One id per location, whatever the endpoint or units.
     result = request.app.state.cells_limiter.check(ip, cell_key(lat, lon, "cell"))
     if not result.allowed:
         raise RateLimitedError(result.retry_after_s)
-    return lat, lon
+    return round_coord(lat), round_coord(lon)
 
 
 Coords = Annotated[tuple[float, float], Depends(limited_coords)]
