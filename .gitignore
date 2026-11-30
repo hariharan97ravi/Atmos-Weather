@@ -1,0 +1,36 @@
+# Secrets: never commit. Only .env.example (placeholders) is tracked.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Node / frontend
+node_modules/
+dist/
+dev-dist/
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo
+*.log
+
+# Agent scratch, editors, OS
+.superpowers/
+.claude/settings.local.json
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
