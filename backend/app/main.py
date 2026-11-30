@@ -2,18 +2,25 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 import httpx
+import structlog
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from app.cache.memory import MemoryCache
 from app.config import Settings
-from app.exceptions import register_exception_handlers
+from app.exceptions import UnhandledErrorMiddleware, register_exception_handlers
 from app.limits.budget import UpstreamBudget
 from app.limits.ratelimit import DistinctCellsLimiter, SlidingWindowLimiter
+from app.observability.logging import RequestLoggingMiddleware, configure_logging
 from app.routers import health, places, weather
+from app.security.headers import SecurityHeadersMiddleware
+from app.security.origin import OriginLockMiddleware
+from app.security.size import RequestSizeLimitMiddleware
 from app.services.openmeteo import TIMEOUT_S, OpenMeteoClient
 from app.services.weather_service import WeatherService
 
 SEARCH_CACHE_ENTRIES = 1000
+DOCS_PATHS = ("/docs", "/docs/oauth2-redirect", "/redoc")
 
 
 @asynccontextmanager
@@ -26,7 +33,20 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
-    app = FastAPI(title="Atmos API", lifespan=lifespan)
+    configure_logging()
+    production = settings.app_env == "production"
+    if production and not settings.origin_secret:
+        structlog.get_logger().warning(
+            "origin_secret_missing",
+            detail="ORIGIN_SECRET is not set: the origin accepts direct requests",
+        )
+    app = FastAPI(
+        title="Atmos API",
+        lifespan=lifespan,
+        docs_url=None if production else "/docs",
+        redoc_url=None if production else "/redoc",
+        openapi_url=None if production else "/openapi.json",
+    )
 
     # Per app, not module globals. The client opens no connection until first use.
     state = app.state
@@ -53,6 +73,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
 
     register_exception_handlers(app)
+    # Each one added wraps those before it, so this list runs innermost first.
+    app.add_middleware(UnhandledErrorMiddleware)
+    app.add_middleware(OriginLockMiddleware, secret=settings.origin_secret)
+    app.add_middleware(RequestSizeLimitMiddleware)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.allowed_origins,
+        allow_methods=["GET"],
+        expose_headers=["Retry-After"],
+    )
+    app.add_middleware(
+        SecurityHeadersMiddleware, docs_paths=() if production else DOCS_PATHS
+    )
+    app.add_middleware(RequestLoggingMiddleware)
     app.include_router(health.router)
     app.include_router(weather.router)
     app.include_router(places.router)

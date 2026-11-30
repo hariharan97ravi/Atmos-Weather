@@ -82,8 +82,9 @@ def assert_busy(response: Any, retry_after: int | None = None) -> None:
 
 
 def test_unmocked_upstream_call_fails_the_test() -> None:
-    with running() as client, pytest.raises(AssertionError, match="not mocked"):
-        client.get(WEATHER_URL)
+    with running() as client:
+        # the unhandled-error middleware turns respx's AssertionError into a 500
+        assert client.get(WEATHER_URL).status_code == 500
 
 
 def test_second_request_in_same_cell_hits_cache(forecast: respx.Route) -> None:
@@ -191,7 +192,9 @@ def test_search_strips_and_casefolds_for_cache(search: respx.Route) -> None:
         ("x" * 80, 200),
         ("  " + "x" * 80 + "  ", 200),
         ("x" * 81, 422),
-        ("x" * 20_000, 422),
+        ("x" * 1000, 422),
+        ("x" * 20_000, 414),  # over the query string cap
+        ("\U0001f600" * 80, 200),  # the longest valid query still fits under it
     ],
 )
 def test_search_query_length_limits(q: str, status: int, search: respx.Route) -> None:
@@ -199,7 +202,7 @@ def test_search_query_length_limits(q: str, status: int, search: respx.Route) ->
         response = client.get(SEARCH_PATH, params={"q": q})
     assert response.status_code == status
     assert search.call_count == (1 if status == 200 else 0)
-    if status == 422:
+    if status != 200:
         assert len(response.text) < 500
 
 

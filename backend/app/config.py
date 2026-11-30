@@ -1,3 +1,4 @@
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings
 
 
@@ -22,5 +23,13 @@ class Settings(BaseSettings):
     upstream_cooldown_s: int = 20
     search_daily_budget: int = 1000
 
-    origin_secret: str | None = None
+    # Empty means unset. Kept out of repr so that it cannot reach a log.
+    origin_secret: str | None = Field(default=None, repr=False)
     allowed_origins: list[str] = ["http://localhost:5173"]
+
+    @field_validator("allowed_origins")
+    @classmethod
+    def _no_wildcard(cls, origins: list[str]) -> list[str]:
+        if any("*" in origin for origin in origins):
+            raise ValueError("list each allowed origin exactly; '*' is not allowed")
+        return origins

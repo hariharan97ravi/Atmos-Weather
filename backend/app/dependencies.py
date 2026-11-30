@@ -9,6 +9,7 @@ from fastapi import Depends, Query, Request
 from app.cache.base import cell_key, round_coord
 from app.exceptions import RateLimitedError
 from app.limits.ratelimit import SlidingWindowLimiter
+from app.security.origin import client_ip
 from app.services.weather_service import WeatherService
 
 Latitude = Annotated[float, Query(ge=-90, le=90, allow_inf_nan=False)]
@@ -16,8 +17,7 @@ Longitude = Annotated[float, Query(ge=-180, le=180, allow_inf_nan=False)]
 
 
 async def get_client_ip(request: Request) -> str:
-    """The socket address. Forwarding headers are spoofable and never read."""
-    return request.client.host if request.client else "unknown"
+    return client_ip(request)
 
 
 ClientIp = Annotated[str, Depends(get_client_ip)]
