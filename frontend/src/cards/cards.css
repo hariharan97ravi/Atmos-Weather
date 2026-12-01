@@ -1,0 +1,302 @@
+/*
+ * Frosted cards over the weather scenes. The tint alone keeps text at 4.5:1 or better over pure white
+ * and pure black, so no scene can wash it out and the blur is only for looks (a test works this out).
+ */
+:root {
+  --atm-tint: 246 249 255;
+  --atm-alpha: 0.76;
+  --atm-alpha-solid: 0.94;
+  --atm-ink: #0c1830;
+  --atm-ink-soft: #2e3c58;
+  --atm-edge: rgb(255 255 255 / 0.65);
+  --atm-track: rgb(12 24 48 / 0.14);
+  --atm-water: #1f78d1;
+  --atm-warm: #e2701b;
+  --atm-sun: #eda100;
+  --atm-dust: #7a6a52;
+  --atm-mist: 168 182 204;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --atm-tint: 10 19 38;
+    --atm-alpha: 0.76;
+    --atm-alpha-solid: 0.94;
+    --atm-ink: #f5f8ff;
+    --atm-ink-soft: #c9d4eb;
+    --atm-edge: rgb(255 255 255 / 0.16);
+    --atm-track: rgb(235 242 255 / 0.15);
+    --atm-water: #5fb2ff;
+    --atm-warm: #ff9d4d;
+    --atm-sun: #ffc83d;
+    --atm-dust: #e3cfa6;
+    --atm-mist: 150 168 200;
+  }
+}
+
+/* Two columns on a 360px phone, more as there is room. */
+.atm-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+}
+
+.atm-wide { grid-column: 1 / -1; }
+
+.atm-card {
+  border: 1px solid var(--atm-edge);
+  border-radius: 22px;
+  background: rgb(var(--atm-tint) / var(--atm-alpha-solid));
+  box-shadow: 0 10px 30px rgb(3 10 26 / 0.18);
+  color: var(--atm-ink);
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+/* Low tier keeps the solid tint and pays for no blur. */
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .atm-card[data-tier='high'] {
+    background: rgb(var(--atm-tint) / var(--atm-alpha));
+    -webkit-backdrop-filter: blur(18px) saturate(1.4);
+    backdrop-filter: blur(18px) saturate(1.4);
+  }
+  .atm-card[data-tier='medium'] {
+    background: rgb(var(--atm-tint) / var(--atm-alpha));
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .atm-card[data-tier] {
+    background: rgb(var(--atm-tint));
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+.atm-soft,
+.atm-note { color: var(--atm-ink-soft); }
+.atm-note { font-size: 0.8125rem; line-height: 1.35; overflow-wrap: anywhere; }
+.atm-chance { min-height: 1rem; color: var(--atm-ink-soft); font-size: 0.75rem; font-weight: 600; line-height: 1rem; }
+
+.atm-value {
+  font-size: 2rem;
+  font-weight: 300;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+.atm-value-small { font-size: 1.1875rem; font-weight: 400; white-space: nowrap; }
+.atm-temp { font-size: 1.0625rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.atm-icon {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Every picture has the same height, so cards in a row line up. */
+.atm-graphic { height: 72px; padding-top: 8px; }
+.atm-graphic > * { position: relative; height: 100%; }
+.atm-graphic[data-empty='true'] { opacity: 0.55; }
+.atm-graphic span { display: block; }
+
+/* Thermometer */
+.atm-graphic > .atm-thermo { width: 22px; }
+.atm-thermo-tube {
+  position: absolute;
+  top: 0;
+  bottom: 14px;
+  left: 7px;
+  width: 8px;
+  overflow: hidden;
+  border-radius: 8px 8px 0 0;
+  background: var(--atm-track);
+}
+.atm-thermo-fill { position: absolute; inset: 0; background: var(--atm-warm); transform-origin: bottom; }
+.atm-thermo-bulb {
+  position: absolute;
+  bottom: 0;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--atm-track);
+}
+.atm-thermo-bulb[data-on='true'] { background: var(--atm-warm); }
+
+/* Wind */
+.atm-graphic > .atm-dial {
+  width: 64px;
+  overflow: hidden;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px var(--atm-track);
+}
+.atm-north { position: absolute; top: 0; left: 31px; width: 2px; height: 7px; background: var(--atm-ink-soft); }
+.atm-flow { position: absolute; inset: 0; }
+.atm-streak {
+  position: absolute;
+  left: 22%;
+  width: 40%;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, var(--atm-water));
+}
+.atm-streak.is-looping { left: 0; animation: atm-flow linear infinite; }
+@keyframes atm-flow {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(250%); }
+}
+.atm-arrow {
+  position: absolute;
+  top: calc(50% - 6px);
+  right: 8px;
+  width: 12px;
+  height: 12px;
+  background: var(--atm-ink);
+  clip-path: polygon(0 0, 100% 50%, 0 100%, 28% 50%);
+}
+
+/* Humidity */
+.atm-tank { overflow: hidden; border-radius: 14px; background: var(--atm-track); isolation: isolate; }
+.atm-liquid { position: absolute; inset: 0; background: var(--atm-water); opacity: 0.8; }
+.atm-wave {
+  position: absolute;
+  bottom: calc(100% - 1px);
+  left: 0;
+  width: 200%;
+  height: 5px;
+  background: radial-gradient(50% 100% at 50% 100%, var(--atm-water) 98%, transparent) 0 0 / 12.5% 100% repeat-x;
+}
+.atm-wave.is-looping { animation: atm-wave 3.5s linear infinite; }
+@keyframes atm-wave {
+  to { transform: translateX(-50%); }
+}
+
+/* UV */
+.atm-graphic > .atm-uv { width: 64px; }
+.atm-uv-glow { position: absolute; inset: 0; }
+.atm-uv-halo {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--atm-sun) 30%, transparent);
+}
+.atm-uv-halo.is-looping { animation: atm-pulse 3s ease-in-out infinite alternate; }
+@keyframes atm-pulse {
+  from { transform: scale(0.9); opacity: 0.7; }
+  to { transform: scale(1.1); opacity: 1; }
+}
+.atm-uv-disc { position: absolute; inset: 20px; border-radius: 50%; background: var(--atm-sun); }
+.atm-graphic[data-empty='true'] .atm-uv-disc { background: var(--atm-ink-soft); }
+
+/* Air quality */
+.atm-haze { overflow: hidden; border-radius: 14px; background: var(--atm-track); }
+.atm-speck { position: absolute; border-radius: 50%; background: var(--atm-dust); opacity: 0.75; }
+.atm-speck.is-looping { animation: atm-drift ease-in-out infinite alternate; }
+@keyframes atm-drift {
+  from { transform: translate(-5px, 2px); }
+  to { transform: translate(7px, -3px); }
+}
+
+/* Sun arc: twice as wide as it is tall, with the horizon through the arc's middle. */
+.atm-graphic > .atm-sky { width: 116px; margin-inline: auto; }
+.atm-arc {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  width: 104px;
+  height: 52px;
+  border: 2px dashed var(--atm-ink-soft);
+  border-bottom: 0;
+  border-radius: 104px 104px 0 0;
+  opacity: 0.45;
+}
+.atm-sun-arm { position: absolute; top: 58px; left: 7px; width: 102px; height: 0; transform-origin: 50% 0; }
+.atm-sun-dot {
+  position: absolute;
+  top: -6px;
+  left: -6px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--atm-sun);
+  box-shadow: 0 0 10px 3px color-mix(in srgb, var(--atm-sun) 55%, transparent);
+}
+/* At night it waits on the horizon, unlit. */
+.atm-sun-dot[data-up='false'] { background: var(--atm-ink-soft); box-shadow: none; }
+.atm-horizon { position: absolute; top: 58px; right: 0; left: 0; height: 1px; background: var(--atm-ink-soft); opacity: 0.5; }
+
+/* Visibility */
+.atm-view { overflow: hidden; border-radius: 14px; background: var(--atm-track); isolation: isolate; }
+.atm-view svg { display: block; width: 100%; height: 100%; }
+.atm-hill-far { fill: var(--atm-ink-soft); opacity: 0.4; }
+.atm-hill-near { fill: var(--atm-ink-soft); opacity: 0.75; }
+.atm-view > div { position: absolute; inset: 0; }
+.atm-mist {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(180deg, rgb(var(--atm-mist) / 0.55), rgb(var(--atm-mist)) 70%);
+}
+.atm-mist.is-looping { animation: atm-fog 5s ease-in-out infinite alternate; }
+@keyframes atm-fog {
+  from { opacity: 1; }
+  to { opacity: 0.45; }
+}
+
+/* Pressure */
+.atm-graphic > .atm-gauge { width: 120px; margin-inline: auto; }
+.atm-gauge svg { display: block; width: 120px; height: 62px; fill: none; }
+.atm-gauge-track { stroke: var(--atm-track); stroke-width: 7; stroke-linecap: round; }
+.atm-gauge-ticks { stroke: var(--atm-ink-soft); stroke-width: 7; stroke-dasharray: 1.5 12.1; opacity: 0.6; }
+.atm-needle {
+  position: absolute;
+  top: 18px;
+  left: 58.5px;
+  width: 3px;
+  height: 42px;
+  border-radius: 3px;
+  background: var(--atm-warm);
+  transform-origin: 50% 100%;
+}
+.atm-hub { position: absolute; top: 55px; left: 55px; width: 10px; height: 10px; border-radius: 50%; background: var(--atm-ink); }
+
+/* Precipitation */
+.atm-fall { overflow: hidden; }
+/* A square with three round corners, turned so the sharp one points up. */
+.atm-drop { position: absolute; border-radius: 0 50% 50% 50%; background: var(--atm-water); rotate: 45deg; }
+.atm-drop.is-looping { animation: atm-fall 1.4s cubic-bezier(0.5, 0, 0.9, 0.6) infinite; }
+@keyframes atm-fall {
+  from { translate: 0 -24px; opacity: 0; }
+  25% { opacity: 1; }
+  to { translate: 0 44px; opacity: 0.2; }
+}
+.atm-ground { position: absolute; right: 0; bottom: 0; left: 0; height: 2px; border-radius: 2px; background: var(--atm-track); }
+
+/* Hourly: scrolls inside itself, never the page. */
+.atm-hours {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--atm-track) transparent;
+  border-radius: 10px;
+}
+.atm-card:not([data-motion='none']) .atm-hours { scroll-behavior: smooth; }
+.atm-hours:focus-visible { outline: 2px solid var(--atm-ink); outline-offset: 2px; }
+.atm-condition { display: block; }
+
+/* 10-day */
+.atm-day {
+  display: grid;
+  grid-template-columns: minmax(2.9rem, auto) 2.25rem 2.5rem minmax(0, 1fr) 2.5rem;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+}
+.atm-day + .atm-day { border-top: 1px solid var(--atm-track); }
+.atm-range { position: relative; display: block; height: 6px; border-radius: 6px; background: var(--atm-track); }
+.atm-range-bar { position: absolute; top: 0; bottom: 0; min-width: 6px; border-radius: 6px; transform-origin: left; }
+
+.atm-card[data-running='false'] * { animation-play-state: paused !important; }

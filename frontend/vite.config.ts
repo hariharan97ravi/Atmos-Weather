@@ -1,8 +1,10 @@
+import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vitest/config';
 import { isApiUrl } from './src/lib/apiUrl.ts';
 
 export default defineConfig({
   plugins: [
+    tailwindcss(),
     {
       name: 'require-api-url',
       apply: 'build',
@@ -17,6 +19,15 @@ export default defineConfig({
       },
     },
   ],
+  build: {
+    rolldownOptions: {
+      onwarn(warning, warn) {
+        // framer-motion marks its files "use client" for server rendering, which this app does not do.
+        if (warning.code === 'MODULE_LEVEL_DIRECTIVE' && warning.message.includes('framer-motion')) return;
+        warn(warning);
+      },
+    },
+  },
   // css: tests read stylesheets as text, and without this they arrive empty.
   test: { environment: 'jsdom', css: true },
 });
