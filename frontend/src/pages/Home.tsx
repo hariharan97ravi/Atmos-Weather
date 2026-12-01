@@ -15,9 +15,9 @@ import { WindCard } from '../cards/WindCard';
 import { Companion } from '../characters/Companion';
 import { moodFor } from '../characters/moods';
 import { CC_BY_URL, ExternalLink, OPEN_METEO_URL } from '../components/Credits';
-import type { AirQualityResponse, WeatherResponse } from '../lib/api';
+import type { WeatherResponse } from '../lib/api';
 import { getDeviceLocation, isGeoError, reverseGeocode, type GeoError } from '../lib/geo';
-import { useLayout, type Layout } from '../lib/layout';
+import { useLayout } from '../lib/layout';
 import { whileVisible } from '../lib/motion';
 import { useRoute } from '../lib/route';
 import { useSettings, useTier } from '../lib/settings';
@@ -31,11 +31,11 @@ import {
   type LastPlace,
   type Place,
 } from '../lib/storage';
-import type { Tier } from '../lib/tier';
-import { defaultUnits, roundCoord, type UnitSystem } from '../lib/units';
+import { defaultUnits, roundCoord } from '../lib/units';
 import { useWeather, type WeatherStatus } from '../lib/useWeather';
 import { SceneCanvas } from '../scenes/SceneCanvas';
 import { twilightPhase } from '../scenes/sceneConfig';
+import { Dashboard, type TileId } from './Dashboard';
 import './home.css';
 import { isDayNow, moodInput, precipChance, todayOf, updatedNote } from './homeModel';
 import { SearchSheet } from './SearchSheet';
@@ -63,16 +63,6 @@ function useNow(): number {
     [],
   );
   return now;
-}
-
-/** Two panes: the summary (`side`) and the cards. On a foldable each pane fills one screen. */
-export function HomeLayout({ layout, side, children }: { layout: Layout; side: ReactNode; children: ReactNode }) {
-  return (
-    <main className="atm-home" data-layout={layout}>
-      <div className="atm-pane atm-pane-side">{side}</div>
-      <div className="atm-pane atm-pane-main">{children}</div>
-    </main>
-  );
 }
 
 const Icon = ({ d }: { d: string }) => (
@@ -160,44 +150,6 @@ function Hero({ place, data, status, now, locating, locationMessage, onRetry, on
         </div>
       )}
     </section>
-  );
-}
-
-function Cards({
-  data,
-  airQuality,
-  now,
-  units,
-  tier,
-}: {
-  data: WeatherResponse;
-  airQuality: AirQualityResponse | null;
-  now: number;
-  units: UnitSystem;
-  tier: Tier;
-}) {
-  const { current } = data;
-  const today = todayOf(data, now);
-  return (
-    <div className="atm-grid">
-      <HourlyForecast hours={data.hourly} timeZone={data.timezone} now={now} tier={tier} />
-      <DailyForecast days={data.daily} timeZone={data.timezone} now={now} units={units} tier={tier} />
-      <FeelsLikeCard value={current.feels_like} actual={current.temp} units={units} tier={tier} />
-      <WindCard value={current.wind_speed} gust={current.wind_gust} direction={current.wind_dir} units={units} tier={tier} />
-      <HumidityCard value={current.humidity} dewPoint={current.dew_point} tier={tier} />
-      <UvCard value={current.uv_index} tier={tier} />
-      <AirQualityCard value={airQuality?.aqi ?? null} pollutant={airQuality?.main_pollutant ?? null} tier={tier} />
-      <SunArcCard
-        value={now}
-        sunrise={today?.sunrise ?? null}
-        sunset={today?.sunset ?? null}
-        timeZone={data.timezone}
-        tier={tier}
-      />
-      <VisibilityCard value={current.visibility} units={units} tier={tier} />
-      <PressureCard value={current.pressure} tier={tier} />
-      <PrecipitationCard value={current.precip} chance={precipChance(data, now)} units={units} tier={tier} />
-    </div>
   );
 }
 
@@ -317,7 +269,7 @@ export function Home() {
   const twilight = today ? twilightPhase(new Date(now), parseTime(today.sunrise), parseTime(today.sunset)) : null;
   const { tempC, windKmh } = data ? moodInput(data.current, units) : { tempC: null, windKmh: null };
 
-  const side = (
+  const art = (
     <>
       <header className="atm-toolbar">
         <button type="button" className="atm-chip" aria-label="Search places" onClick={() => go('/search')}>
@@ -357,22 +309,54 @@ export function Home() {
     </>
   );
 
+  const current = data?.current;
+  // Every reading tile waits for the forecast; the art tile always shows.
+  const tiles: Record<TileId, ReactNode> = {
+    art,
+    hourly: data && <HourlyForecast hours={data.hourly} timeZone={data.timezone} now={now} tier={tier} />,
+    daily: data && <DailyForecast days={data.daily} timeZone={data.timezone} now={now} units={units} tier={tier} />,
+    uv: current && <UvCard value={current.uv_index} tier={tier} />,
+    wind: current && (
+      <WindCard value={current.wind_speed} gust={current.wind_gust} direction={current.wind_dir} units={units} tier={tier} />
+    ),
+    humidity: current && <HumidityCard value={current.humidity} dewPoint={current.dew_point} tier={tier} />,
+    air: data && <AirQualityCard value={airQuality?.aqi ?? null} pollutant={airQuality?.main_pollutant ?? null} tier={tier} />,
+    sun: data && (
+      <SunArcCard value={now} sunrise={today?.sunrise ?? null} sunset={today?.sunset ?? null} timeZone={data.timezone} tier={tier} />
+    ),
+    rainFeels: data && current && (
+      <>
+        <PrecipitationCard value={current.precip} chance={precipChance(data, now)} units={units} tier={tier} />
+        <FeelsLikeCard value={current.feels_like} actual={current.temp} units={units} tier={tier} />
+      </>
+    ),
+    visPressure: current && (
+      <>
+        <VisibilityCard value={current.visibility} units={units} tier={tier} />
+        <PressureCard value={current.pressure} tier={tier} />
+      </>
+    ),
+  };
+
   return (
     <>
-      {/* Outside both panes: a sticky pane is a stacking context, and the fixed scene inside one paints over the other. */}
+      {/* Outside the dashboard: a stacking context there would let the fixed scene paint over tiles or the footer. */}
       <SceneCanvas condition={condition} isDay={isDay} tier={tier} twilight={twilight} motionSlot={motionSlot} />
-      <HomeLayout layout={layout} side={side}>
-        {data && <Cards data={data} airQuality={airQuality} now={now} units={units} tier={tier} />}
-        <footer className="atm-footer">
-          <p>
-            <ExternalLink href={OPEN_METEO_URL}>Weather data by Open-Meteo.com</ExternalLink> under{' '}
-            <ExternalLink href={CC_BY_URL}>CC BY 4.0</ExternalLink>
-          </p>
-          <button type="button" className="atm-link-button" onClick={() => go('/settings')}>
-            Credits and privacy
-          </button>
-        </footer>
-      </HomeLayout>
+      <Dashboard
+        layout={layout}
+        tiles={tiles}
+        footer={
+          <footer className="atm-footer">
+            <p>
+              <ExternalLink href={OPEN_METEO_URL}>Weather data by Open-Meteo.com</ExternalLink> under{' '}
+              <ExternalLink href={CC_BY_URL}>CC BY 4.0</ExternalLink>
+            </p>
+            <button type="button" className="atm-link-button" onClick={() => go('/settings')}>
+              Credits and privacy
+            </button>
+          </footer>
+        }
+      />
       {route === '/search' && (
         <SearchSheet
           onSelect={select}

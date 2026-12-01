@@ -1,7 +1,4 @@
-/*
- * The home screen over the weather scene. Breakpoints match layoutFor() in lib/layout.ts:
- * phone under 600px, tablet to 1023px, desktop from 1024px, and a split across a foldable's two screens.
- */
+/* The home screen's parts over the weather scene. Where they sit is up to dashboard.css. */
 
 /* The sky's own backstop colour: overscroll and any gap never flash white, in either theme. */
 html {
@@ -25,32 +22,6 @@ body {
   --atm-on-veil-soft: #dfe7f5;
   --atm-on-veil-warn: #ffe1a3;
 }
-
-.atm-home {
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  width: 100%;
-  min-height: 100dvh;
-  margin: 0 auto;
-  padding:
-    calc(8px + env(safe-area-inset-top, 0px))
-    calc(16px + env(safe-area-inset-right, 0px))
-    calc(20px + env(safe-area-inset-bottom, 0px))
-    calc(16px + env(safe-area-inset-left, 0px));
-  color: var(--atm-on-veil);
-}
-
-.atm-pane {
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  min-width: 0;
-}
-
-.atm-pane-main { flex: 1; }
 
 /* Toolbar */
 .atm-toolbar {
@@ -251,68 +222,6 @@ body {
 .atm-motion-slot { display: contents; }
 .atm-motion-slot .scene-motion-button { position: static; }
 
-/* Tablet: one centred column, more cards to a row. */
 @media (min-width: 600px) {
-  .atm-home {
-    max-width: 880px;
-    padding-inline: calc(24px + env(safe-area-inset-left, 0px)) calc(24px + env(safe-area-inset-right, 0px));
-  }
-
   .atm-hero { padding-block: 28px 30px; }
-}
-
-/* Desktop: the summary on the left, the cards on the right, centred within a maximum width. */
-@media (min-width: 1024px) {
-  .atm-home {
-    display: grid;
-    grid-template-columns: minmax(320px, 400px) minmax(0, 1fr);
-    align-items: start;
-    gap: 32px;
-    max-width: 1320px;
-    padding-inline: 32px;
-  }
-
-  .atm-pane-main {
-    min-height: calc(100dvh - 40px);
-    padding-top: 60px;
-  }
-
-  .atm-hero-temp { font-size: 9rem; }
-}
-
-@media (min-width: 1024px) and (min-height: 720px) {
-  .atm-pane-side {
-    position: sticky;
-    top: 0;
-  }
-}
-
-/*
- * Foldables and dual screens: each pane is exactly one segment wide and the gap is the hinge,
- * so no card ever crosses the fold. It follows folding and unfolding live.
- */
-@media (horizontal-viewport-segments: 2) {
-  .atm-home {
-    display: grid;
-    grid-template-columns: env(viewport-segment-width 0 0) env(viewport-segment-width 1 0);
-    column-gap: calc(env(viewport-segment-left 1 0) - env(viewport-segment-right 0 0));
-    align-items: start;
-    max-width: none;
-    margin: 0;
-    padding: 0;
-  }
-
-  .atm-pane {
-    padding:
-      calc(8px + env(safe-area-inset-top, 0px))
-      20px
-      calc(20px + env(safe-area-inset-bottom, 0px));
-  }
-
-  .atm-pane-side {
-    position: sticky;
-    top: 0;
-  }
-
-  .atm-pane-main { padding-top: 60px; }
 }

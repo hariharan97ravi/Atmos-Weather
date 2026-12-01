@@ -98,7 +98,7 @@ test('foldable split', async ({ browser }) => {
     displayFeature: { orientation: 'vertical', offset: 540, maskLength: 34 },
   });
   await page.goto('/');
-  await expect(page.locator('.atm-home')).toHaveAttribute('data-layout', 'foldable-split');
+  await expect(page.locator('.atm-home')).toHaveAttribute('data-layout', 'fold');
   await settle(page);
   // Straight from the browser: page.screenshot() resets the emulated metrics, and with them the fold.
   const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' });
@@ -162,10 +162,27 @@ test('desktop and fold with reduced motion', async ({ browser }) => {
     mobile: false,
     displayFeature: { orientation: 'vertical', offset: 540, maskLength: 34 },
   });
-  await expect(page.locator('.atm-home')).toHaveAttribute('data-layout', 'foldable-split');
+  await expect(page.locator('.atm-home')).toHaveAttribute('data-layout', 'fold');
   await page.evaluate(() => window.scrollTo(0, 0));
   await settle(page);
   const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' });
   await writeFile(`${OUT}/fold-split-reduced-motion.png`, Uint8Array.from(atob(data), (c) => c.charCodeAt(0)));
   await context.close();
 });
+
+for (const size of [
+  { width: 1024, height: 620 },
+  { width: 1366, height: 650 },
+  { width: 1920, height: 960 },
+]) {
+  for (const scheme of ['light', 'dark'] as const) {
+    test(`grid ${size.width}x${size.height} ${scheme}`, async ({ browser }) => {
+      const { context, page } = await open(browser, size, scheme, {});
+      await page.goto('/');
+      await expect(page.locator('.atm-hero-temp')).toHaveText('21°');
+      await settle(page);
+      await page.screenshot({ path: `../.superpowers/sdd/2026-12-01-atmos-redesign/shots/task1/${size.width}x${size.height}-${scheme}.png` });
+      await context.close();
+    });
+  }
+}

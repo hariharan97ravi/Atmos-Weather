@@ -249,12 +249,13 @@ test('test_choosing_a_place_clears_the_location_message', async () => {
   expect(screen.queryByText(/Location is off/)).toBeNull();
 });
 
-test('test_scene_is_outside_both_panes', async () => {
-  // A sticky pane is a stacking context: a fixed scene inside it would paint over the other pane.
+test('test_scene_is_outside_the_dashboard', async () => {
+  // A stacking context around the fixed scene would let it paint over tiles or the footer.
   remember(LYON, false);
   render(<Home />);
   await screen.findByText('21°');
-  expect(screen.getByTestId('scene').closest('.atm-pane')).toBeNull();
+  expect(screen.getByRole('main').querySelector('[data-tile="hourly"]')).not.toBeNull();
+  expect(screen.getByTestId('scene').closest('main, [data-tile]')).toBeNull();
 });
 
 test('test_unknown_path_shows_home', () => {

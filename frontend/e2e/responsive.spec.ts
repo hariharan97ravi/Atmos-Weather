@@ -61,7 +61,7 @@ test('foldable_split_puts_every_card_on_one_side_of_the_fold', async ({ page, co
   const segments = await page.evaluate(() => matchMedia('(horizontal-viewport-segments: 2)').matches);
   test.skip(!segments, 'The fold override did not reach the viewport segment media query');
 
-  await expect(page.locator('.atm-home')).toHaveAttribute('data-layout', 'foldable-split');
+  await expect(page.locator('.atm-home')).toHaveAttribute('data-layout', 'fold');
   const boxes = await page.$$eval('.atm-card, .atm-hero, .atm-toolbar, .atm-footer', (els) =>
     els.map((el) => {
       const { left, right } = el.getBoundingClientRect();
@@ -77,7 +77,7 @@ test('foldable_split_puts_every_card_on_one_side_of_the_fold', async ({ page, co
 
   // Folding back to one screen switches the layout live.
   await cdp.send('Emulation.setDeviceMetricsOverride', metrics);
-  await expect(page.locator('.atm-home')).toHaveAttribute('data-layout', 'desktop');
+  await expect(page.locator('.atm-home')).toHaveAttribute('data-layout', 'grid');
 });
 
 test('offline_shows_last_forecast', async ({ page, context }) => {
@@ -228,8 +228,8 @@ for (const paint of PAINT_CASES) {
     }
     await page.goto('/');
     await expect(temperature(page)).toHaveText('21°');
-    if (paint.fold) await expect(page.locator('.atm-home')).toHaveAttribute('data-layout', 'foldable-split');
-    for (const selector of ['.atm-footer', '.atm-card:nth-of-type(3)', '.atm-hero']) {
+    if (paint.fold) await expect(page.locator('.atm-home')).toHaveAttribute('data-layout', 'fold');
+    for (const selector of ['.atm-footer', '[data-tile="rainFeels"] .atm-card', '.atm-hero']) {
       expect(await paintedShare(page, cdp, selector), `${selector} at ${paint.name}`).toBeGreaterThan(0.5);
     }
   });

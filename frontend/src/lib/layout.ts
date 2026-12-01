@@ -1,13 +1,13 @@
-/** Which page layout fits the screen. The CSS in pages/home.css uses the same breakpoints. */
+/** Which page layout fits the screen. pages/dashboard.css styles each one by its data-layout. */
 import { useSyncExternalStore } from 'react';
 
-export type Layout = 'phone' | 'tablet' | 'foldable-split' | 'desktop';
+export type Layout = 'pages' | 'grid' | 'fold';
 
-export function layoutFor(width: number, segments: number): Layout {
+/** The height does not change the layout yet: a grid shorter than 620px simply scrolls. */
+export function layoutFor(width: number, _height: number, segments: number): Layout {
   // Two segments side by side: a foldable opened flat, or a dual-screen device.
-  if (segments >= 2) return 'foldable-split';
-  if (!(width >= 600)) return 'phone';
-  return width < 1024 ? 'tablet' : 'desktop';
+  if (segments >= 2) return 'fold';
+  return width >= 1024 ? 'grid' : 'pages';
 }
 
 const SPLIT = '(horizontal-viewport-segments: 2)';
@@ -27,5 +27,5 @@ function subscribe(onChange: () => void) {
 
 /** The live layout: follows resizing, rotation, folding and unfolding. */
 export function useLayout(): Layout {
-  return useSyncExternalStore(subscribe, () => layoutFor(window.innerWidth, split() ? 2 : 1));
+  return useSyncExternalStore(subscribe, () => layoutFor(window.innerWidth, window.innerHeight, split() ? 2 : 1));
 }

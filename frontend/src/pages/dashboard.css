@@ -1,0 +1,201 @@
+/*
+ * Where the tiles sit, chosen by data-layout (layoutFor() in lib/layout.ts): 'pages' below 1024px wide,
+ * 'grid' from 1024px, 'fold' across a foldable's two screens. Every tile is placed by its grid area.
+ * Nothing here sets a fixed height with hidden overflow: content that does not fit makes the page scroll.
+ */
+
+/* Pages (for now one column, two on a tablet; Task 6 makes them swipe). */
+.atm-home {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: 'art' 'hourly' 'daily' 'uv' 'wind' 'humidity' 'air' 'sun' 'rainFeels' 'visPressure' 'footer';
+  align-content: start;
+  gap: 12px;
+  width: 100%;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding:
+    calc(8px + env(safe-area-inset-top, 0px))
+    calc(16px + env(safe-area-inset-right, 0px))
+    calc(20px + env(safe-area-inset-bottom, 0px))
+    calc(16px + env(safe-area-inset-left, 0px));
+  color: var(--atm-on-veil);
+}
+
+.atm-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.atm-tile > .atm-card { flex: 1 1 auto; }
+
+/* Two readings side by side, stacking when the text is too large for both. */
+.atm-tile:is([data-tile='rainFeels'], [data-tile='visPressure']) {
+  flex-flow: row wrap;
+  gap: 8px;
+}
+
+.atm-tile:is([data-tile='rainFeels'], [data-tile='visPressure']) > .atm-card { flex: 1 1 6.5rem; }
+
+.atm-tile-footer {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+@media (min-width: 600px) {
+  .atm-home[data-layout='pages'] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      'art art'
+      'hourly hourly'
+      'daily daily'
+      'uv wind'
+      'humidity air'
+      'sun sun'
+      'rainFeels visPressure'
+      'footer footer';
+    max-width: 880px;
+    padding-inline: calc(24px + env(safe-area-inset-left, 0px)) calc(24px + env(safe-area-inset-right, 0px));
+  }
+}
+
+/* Grid: the art runs the full height on the left; the readings fill the rest. */
+.atm-home[data-layout='grid'] {
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 2fr);
+  grid-template-areas:
+    "art hourly hourly hourly daily"
+    "art uv     wind   humidity daily"
+    "art air    sun    sun      rainFeels"
+    "art air    sun    sun      visPressure"
+    "art footer footer footer   footer";
+  align-content: stretch;
+  gap: 8px;
+  padding:
+    calc(6px + env(safe-area-inset-top, 0px))
+    calc(12px + env(safe-area-inset-right, 0px))
+    calc(6px + env(safe-area-inset-bottom, 0px))
+    calc(12px + env(safe-area-inset-left, 0px));
+}
+
+/*
+ * Tall enough for everything: the grid fills the screen, and each row still grows to fit its content.
+ * The height must be definite, or each fr would be sized from the largest min-content/flex ratio and the
+ * rows would balloon. Overflow stays visible: oversized content runs past the grid and the page scrolls.
+ */
+@media (min-width: 1024px) and (min-height: 620px) {
+  .atm-home[data-layout='grid'] {
+    height: 100dvh;
+    min-height: 100dvh;
+    grid-template-rows:
+      minmax(min-content, 1.25fr)
+      minmax(min-content, 1fr)
+      minmax(min-content, 0.55fr)
+      minmax(min-content, 0.55fr)
+      auto;
+  }
+}
+
+/* Temporary compact cards for the grid; Task 2 gives the tiles their real shapes. */
+.atm-home[data-layout='grid'] .atm-card { gap: 2px; padding: 9px 12px 10px; }
+.atm-home[data-layout='grid'] .atm-card > h2 { font-size: 0.8125rem; line-height: 1.35; }
+/* Line heights stay at the font's own height or more, so no glyph pokes out of its box. */
+.atm-home[data-layout='grid'] .atm-value { font-size: 1.375rem; line-height: 1.35; }
+.atm-home[data-layout='grid'] .atm-note { line-height: 1.35; }
+.atm-home[data-layout='grid'] .atm-value-small { font-size: 1.1875rem; }
+
+/* Pictures take the room left in the tile, so they never set a row's height. Round ones stay round. */
+.atm-home[data-layout='grid'] .atm-graphic {
+  flex: 1 1 0;
+  height: auto;
+  min-height: 28px;
+  max-height: 112px;
+  padding-top: 4px;
+}
+.atm-home[data-layout='grid'] .atm-graphic:has(> :is(.atm-dial, .atm-uv)) { min-height: 36px; max-height: 80px; }
+.atm-home[data-layout='grid'] .atm-graphic > :is(.atm-dial, .atm-uv) { width: auto; aspect-ratio: 1; }
+.atm-home[data-layout='grid'] .atm-uv-disc { inset: 30%; }
+.atm-home[data-layout='grid'] .atm-graphic:has(> .atm-sky) { flex: 0 0 68px; }
+.atm-home[data-layout='grid'] .atm-gauge { zoom: 0.55; }
+.atm-home[data-layout='grid'] .atm-graphic:has(> .atm-gauge) { flex: 0 0 auto; min-height: 0; }
+
+.atm-home[data-layout='grid'] .atm-hours { margin-block: auto; }
+.atm-home[data-layout='grid'] .atm-hours li { gap: 2px; padding-block: 0; }
+.atm-home[data-layout='grid'] .atm-hours .atm-temp { line-height: 1.35; }
+.atm-home[data-layout='grid'] .atm-hours .atm-icon { width: 22px; height: 22px; }
+
+/* Spare height spreads the ten days out rather than pooling under them. */
+.atm-home[data-layout='grid'] [data-tile='daily'] ol {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.atm-home[data-layout='grid'] .atm-day {
+  grid-template-columns: 2.75rem 3rem 2.25rem minmax(12px, 1fr) 2.25rem;
+  gap: 6px;
+  min-height: 0;
+  padding-block: 1px;
+  font-size: 0.9375rem;
+  line-height: 1.3;
+}
+
+.atm-home[data-layout='grid'] .atm-day .atm-icon { width: 20px; height: 20px; }
+
+/* The day's rain chance beside its icon, not under it. */
+.atm-home[data-layout='grid'] .atm-day > span:nth-child(2) {
+  flex-direction: row;
+  justify-content: flex-start;
+  gap: 3px;
+}
+
+.atm-home[data-layout='grid'] .atm-footer { padding-block: 0; }
+.atm-home[data-layout='grid'] .atm-footer p { margin-block: 6px; }
+
+/* The art tile: toolbar on top, then the summary, then the kid and puppy at the foot. */
+.atm-home[data-layout='grid'] [data-tile='art'] { gap: 10px; }
+.atm-home[data-layout='grid'] .atm-toolbar { min-height: 44px; }
+.atm-home[data-layout='grid'] .atm-chip { line-height: 1.35; }
+.atm-home[data-layout='grid'] .atm-hero { padding: 14px 14px 16px; }
+.atm-home[data-layout='grid'] .atm-hero-place { line-height: 1.35; }
+.atm-home[data-layout='grid'] .atm-hero-temp { font-size: clamp(4.5rem, min(7vw, 13vh), 8.5rem); line-height: 1.35; }
+.atm-home[data-layout='grid'] .atm-companion-slot { margin-top: auto; }
+
+/*
+ * Foldables and dual screens: each column is exactly one segment wide and the gap is the hinge,
+ * so no tile ever crosses the fold. It follows folding and unfolding live.
+ */
+@media (horizontal-viewport-segments: 2) {
+  .atm-home {
+    grid-template-columns: env(viewport-segment-width 0 0) env(viewport-segment-width 1 0);
+    column-gap: calc(env(viewport-segment-left 1 0) - env(viewport-segment-right 0 0));
+    grid-template-areas:
+      "art hourly"
+      "art daily"
+      "art uv"
+      "art wind"
+      "art humidity"
+      "art air"
+      "art sun"
+      "art rainFeels"
+      "art visPressure"
+      "art footer";
+    max-width: none;
+    margin: 0;
+    padding: calc(8px + env(safe-area-inset-top, 0px)) 0 calc(20px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .atm-tile,
+  .atm-tile-footer { padding-inline: 20px; }
+
+  .atm-tile[data-tile='art'] {
+    position: sticky;
+    top: 0;
+    align-self: start;
+  }
+}
