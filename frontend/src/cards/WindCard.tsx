@@ -25,7 +25,7 @@ export function WindCard({ value, gust, direction, units, tier }: WindCardProps)
   const seconds = Math.min(4, Math.max(0.7, 40 / Math.max(kmh, 1)));
   const streaks = motion === 'medium' ? 3 : 6;
   return (
-    <CardShell title="Wind" icon="M3 8h10a3 3 0 1 0-3-3M3 13h15a3 3 0 1 1-3 3M3 18h6" tier={tier}>
+    <CardShell title="Wind" icon="M3 8h10a3 3 0 1 0-3-3M3 13h15a3 3 0 1 1-3 3M3 18h6" tier={tier} shape="wide" tone="navy">
       <p className="atm-value">{rounded(speed, speedUnit(units))}</p>
       <p className="atm-note">From {windDirectionLabel(direction)}</p>
       <p className="atm-note">Gusts {rounded(positive(gust), speedUnit(units))}</p>

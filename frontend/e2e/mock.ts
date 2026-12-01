@@ -17,7 +17,8 @@ export interface ForecastOptions {
 const HOUR = 3_600_000;
 
 export function forecast({ condition = 'clear', isDay = true, temp = 21, age = 0, stale = false }: ForecastOptions = {}) {
-  const now = Date.now();
+  // A saved forecast was made when it was fetched: its hours and days start then, not now.
+  const now = Date.now() - age * 60_000;
   const start = Math.floor(now / HOUR) * HOUR;
   const date = (offset: number) => new Date(now + offset * 24 * HOUR).toISOString().slice(0, 10);
   return {
@@ -46,7 +47,7 @@ export function forecast({ condition = 'clear', isDay = true, temp = 21, age = 0
     sunrise: null,
     sunset: null,
     timezone: 'Europe/Paris',
-    fetched_at: new Date(now - age * 60_000).toISOString(),
+    fetched_at: new Date(now).toISOString(),
     stale,
   };
 }
@@ -55,6 +56,8 @@ export interface MockOptions {
   weather?: ReturnType<typeof forecast> | 'error';
   places?: { name: string; admin: string | null; country: string | null; lat: number; lon: number }[];
   placeName?: string;
+  /** The air-quality answer; null values mean no reading. */
+  air?: { aqi: number | null; main_pollutant: string | null };
 }
 
 export interface Calls {
@@ -85,7 +88,7 @@ export async function mockServices(context: BrowserContext, options: MockOptions
       const weather = options.weather ?? forecast();
       return weather === 'error' ? json(route, { detail: 'upstream down' }, 503) : json(route, weather);
     }
-    if (url.pathname === '/api/v1/air-quality') return json(route, { aqi: 42, pm2_5: 9, pm10: 14, main_pollutant: 'pm2_5' });
+    if (url.pathname === '/api/v1/air-quality') return json(route, { pm2_5: 9, pm10: 14, ...(options.air ?? { aqi: 42, main_pollutant: 'pm2_5' }) });
     if (url.pathname === '/api/v1/places/search') return json(route, options.places ?? []);
     return json(route, { detail: 'not found' }, 404);
   });

@@ -7,6 +7,7 @@ import { sceneFor, TWILIGHT_TINTS } from '../../scenes/sceneConfig';
 import type { Condition } from '../../lib/api';
 import { AirQualityCard } from '../AirQualityCard';
 import css from '../cards.css?raw';
+import theme from '../../theme.css?raw';
 import shell from '../CardShell.tsx?raw';
 import { DailyForecast } from '../DailyForecast';
 import { FeelsLikeCard } from '../FeelsLikeCard';
@@ -435,7 +436,8 @@ test('test_card_text_passes_contrast_over_every_scene_in_both_themes', () => {
     return (high! + 0.05) / (low! + 0.05);
   };
 
-  // Everything a scene can put behind a card, including its brightest parts.
+  // Everything a scene can put behind a tile, including its brightest parts. The canvas overlay is left out,
+  // so this holds even where the sky shows through at full strength.
   const behind: Rgb[] = [[255, 255, 255], [0, 0, 0], ...Object.values(TWILIGHT_TINTS).map(hex)];
   const conditions: Condition[] = [
     'clear', 'partly_cloudy', 'cloudy', 'fog', 'drizzle', 'rain', 'heavy_rain', 'thunderstorm', 'snow', 'wind', 'extreme_heat',
@@ -446,47 +448,85 @@ test('test_card_text_passes_contrast_over_every_scene_in_both_themes', () => {
   }
   expect(behind.length).toBeGreaterThan(80);
 
-  const tokens = (block: string) => {
+  // Each tile surface and the inks drawn on it.
+  const SURFACES: Record<string, string[]> = {
+    'atm-tile': ['atm-ink', 'atm-ink-soft'],
+    'atm-tile-sky': ['atm-ink', 'atm-ink-soft'],
+    'atm-tile-lime': ['atm-ink', 'atm-ink-soft'],
+    'atm-liquid': ['atm-ink', 'atm-ink-soft'],
+    'atm-tile-navy': ['atm-navy-ink', 'atm-navy-ink-soft'],
+  };
+  const light = theme.match(/^:root \{([^}]*)\}/m)![1]!;
+  const dark = theme.match(/prefers-color-scheme: dark\) \{\s*:root \{([^}]*)\}/)![1]!;
+  let checked = 0;
+  for (const block of [light, dark]) {
     const read = (name: string) => {
       const found = block.match(new RegExp(`--${name}: ([^;]+);`))?.[1];
       if (!found) throw new Error(`--${name} is missing`);
       return found;
     };
-    return {
-      tint: triple(read('atm-tint')),
-      alphas: [Number(read('atm-alpha')), Number(read('atm-alpha-solid'))],
-      inks: [hex(read('atm-ink')), hex(read('atm-ink-soft'))],
-    };
-  };
-  const light = css.match(/:root \{([^}]*)\}/)![1]!;
-  const dark = css.match(/prefers-color-scheme: dark\) \{\s*:root \{([^}]*)\}/)![1]!;
-  let worst = Infinity;
-  for (const theme of [tokens(light), tokens(dark)]) {
-    for (const alpha of theme.alphas) {
+    for (const [surface, inks] of Object.entries(SURFACES)) {
+      const [rgb, alpha] = read(surface).split(' / ');
+      expect(Number(alpha), surface).toBeGreaterThanOrEqual(0.9);
       for (const under of behind) {
-        const surface = theme.tint.map((v, i) => v * alpha + under[i]! * (1 - alpha));
-        for (const ink of theme.inks) worst = Math.min(worst, contrast(ink, surface));
+        const composited = triple(rgb!).map((v, i) => v * Number(alpha) + under[i]! * (1 - Number(alpha)));
+        for (const ink of inks) {
+          const ratio = contrast(hex(read(ink)), composited);
+          expect(ratio, `${ink} on ${surface}`).toBeGreaterThanOrEqual(4.5);
+          checked++;
+        }
       }
     }
   }
-  expect(worst).toBeGreaterThanOrEqual(4.5);
+  expect(checked).toBeGreaterThan(800);
+  // Cards take their colours from these tokens only.
+  expect(css).not.toMatch(/--atm-(tint|alpha)/);
+  for (const surface of Object.keys(SURFACES)) expect(css).toContain(`rgb(var(--${surface}))`);
 });
 
-test('test_glass_has_fallbacks_and_low_tier_has_no_blur', () => {
-  // The solid tint is the default; the see-through one needs backdrop-filter support.
-  expect(css).toMatch(/\.atm-card \{[^}]*rgb\(var\(--atm-tint\) \/ var\(--atm-alpha-solid\)\)/);
-  expect(css).toMatch(/@supports \(\(backdrop-filter: blur\(1px\)\) or \(-webkit-backdrop-filter: blur\(1px\)\)\)/);
-  expect(css).toMatch(/prefers-reduced-transparency: reduce\) \{[\s\S]*?backdrop-filter: none/);
-  expect(css).not.toMatch(/\[data-motion='none'\][^{]*\{[^}]*blur\(/);
-  const { container } = render(<UvCard tier="low" value={3} />);
-  expect(container.querySelector('section')!.getAttribute('data-tier')).toBe('low');
-  const blurred = [...css.matchAll(/([^{}]+)\{[^{}]*backdrop-filter: blur\(\d+px\)/g)].map((match) => match[1]!);
-  expect(blurred.length).toBeGreaterThan(0);
-  for (const selector of blurred) expect(selector).toMatch(/\[data-tier='(high|medium)'\]/);
+test('test_tiles_are_solid_and_the_sky_is_muted_in_both_themes', () => {
+  // The frosted glass is gone: no blur anywhere on a tile.
+  expect(css).not.toMatch(/backdrop-filter/);
+  expect(css).toMatch(/\.atm-card \{[^}]*background: rgb\(var\(--atm-tile\)\)/);
+  const light = theme.match(/^:root \{([^}]*)\}/m)![1]!;
+  const dark = theme.match(/prefers-color-scheme: dark\) \{\s*:root \{([^}]*)\}/)![1]!;
+  for (const block of [light, dark]) {
+    const canvas = block.match(/--atm-canvas: [\d ]+ \/ ([\d.]+);/);
+    expect(Number(canvas?.[1])).toBeGreaterThanOrEqual(0.35);
+  }
+});
+
+test('test_each_card_reports_its_shape', () => {
+  const view = render(
+    <>
+      {nine('high', false)}
+      <HourlyForecast tier="high" hours={HOURS} timeZone="UTC" now={NOW} />
+      <DailyForecast tier="high" days={DAYS} timeZone="UTC" now={NOW} units="metric" />
+    </>,
+  );
+  const shapes = Object.fromEntries(
+    [...view.container.querySelectorAll('section')].map((card) => [
+      card.querySelector('h2')!.textContent,
+      `${card.getAttribute('data-shape')}${card.hasAttribute('data-tone') ? ` ${card.getAttribute('data-tone')}` : ''}`,
+    ]),
+  );
+  expect(shapes).toEqual({
+    'Feels like': 'rect',
+    Wind: 'wide navy',
+    Humidity: 'pill sky',
+    'UV index': 'round',
+    'Air quality': 'rect lime',
+    Sun: 'rect',
+    Visibility: 'rect',
+    Pressure: 'rect',
+    Precipitation: 'rect',
+    'Hourly forecast': 'rect',
+    '10-day forecast': 'rect',
+  });
 });
 
 test('test_tailwind_can_read_every_card_class', () => {
   // Tailwind scans the source as text: a class glued to "${" is never generated, with no warning.
-  expect(shell).toContain('p-3.5 ');
-  expect(shell).not.toMatch(/[\w.]\$\{wide/);
+  expect(shell).toContain('p-3.5"');
+  expect(shell).not.toMatch(/[\w.-]\$\{/);
 });

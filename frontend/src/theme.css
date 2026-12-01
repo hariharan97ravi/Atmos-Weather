@@ -1,0 +1,81 @@
+/*
+ * The dashboard's colours. Light is a bright canvas of white tiles with a few soft accents; dark is near-black
+ * with quiet hairline borders. A tile surface is "r g b / alpha"; every ink on it keeps 4.5:1 even with the
+ * brightest or darkest sky showing through (a test works this out for every surface and ink below).
+ */
+:root {
+  /* Laid over the weather scene so the tiles stay the focus. */
+  --atm-canvas: 238 241 246 / 0.6;
+
+  --atm-tile: 255 255 255 / 0.96;
+  --atm-tile-sky: 225 236 251 / 0.97;
+  --atm-tile-lime: 237 245 190 / 0.97;
+  --atm-tile-navy: 25 34 62 / 0.98;
+  /* The water inside the humidity pill. */
+  --atm-liquid: 192 219 250 / 1;
+
+  --atm-ink: #15171c;
+  --atm-ink-soft: #4f545e;
+  --atm-navy-ink: #ffffff;
+  --atm-navy-ink-soft: #bac3dc;
+
+  --atm-line: rgb(21 23 28 / 0.06);
+  --atm-shadow: 0 1px 2px rgb(21 23 28 / 0.05), 0 12px 28px -14px rgb(21 23 28 / 0.22);
+  --atm-radius: 22px;
+  --atm-num-weight: 500;
+
+  /* Picture colours: shapes, never text. */
+  --atm-accent: #f26a1b;
+  --atm-track: rgb(21 23 28 / 0.09);
+  --atm-water: #2c7be0;
+  --atm-warm: #f26a1b;
+  --atm-sun: #f7a400;
+  --atm-dust: #8a734c;
+  --atm-mist: 176 188 206;
+
+  /* Chips, hero and footer: the text that sits on the art and the scene. */
+  --atm-veil: 255 255 255;
+  --atm-veil-alpha: 0.96;
+  --atm-on-veil: #15171c;
+  --atm-on-veil-soft: #4c515b;
+  --atm-on-veil-warn: #9e4300;
+  --atm-hero-from: #d8e6fb;
+  --atm-hero-to: #fde1cb;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --atm-canvas: 8 9 11 / 0.66;
+
+    --atm-tile: 27 29 34 / 0.97;
+    --atm-tile-sky: 24 31 41 / 0.97;
+    --atm-tile-lime: 31 33 25 / 0.97;
+    --atm-tile-navy: 34 37 46 / 0.98;
+    --atm-liquid: 28 57 94 / 1;
+
+    --atm-ink: #f2f3f5;
+    --atm-ink-soft: #a2a7b0;
+    --atm-navy-ink: #f2f3f5;
+    --atm-navy-ink-soft: #aab0ba;
+
+    --atm-line: rgb(255 255 255 / 0.08);
+    --atm-shadow: none;
+    --atm-num-weight: 200;
+
+    --atm-accent: #ff9b45;
+    --atm-track: rgb(255 255 255 / 0.1);
+    --atm-water: #5aa8ff;
+    --atm-warm: #ff9b45;
+    --atm-sun: #ffc23d;
+    --atm-dust: #d8c299;
+    --atm-mist: 128 138 156;
+
+    --atm-veil: 27 29 34;
+    --atm-veil-alpha: 0.96;
+    --atm-on-veil: #f2f3f5;
+    --atm-on-veil-soft: #b0b5be;
+    --atm-on-veil-warn: #ffc58a;
+    --atm-hero-from: #23262d;
+    --atm-hero-to: #1b1d22;
+  }
+}

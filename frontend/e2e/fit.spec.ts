@@ -1,6 +1,6 @@
 /** The grid layout fits the screen with no page scroll, and never clips or overlaps tile content to get there. */
 import { expect, test, type Page } from '@playwright/test';
-import { mockServices } from './mock';
+import { forecast, mockServices, type MockOptions } from './mock';
 
 const SIZES = [
   { width: 1024, height: 620 },
@@ -37,6 +37,42 @@ function measure(page: Page): Promise<Fit> {
     const scrolls = (el: Element) => /auto|scroll/.test(getComputedStyle(el).overflowY + getComputedStyle(el).overflowX);
     const name = (el: Element) => `${el.tagName.toLowerCase()}.${[...el.classList].join('.')} "${(el.textContent ?? '').trim().slice(0, 30)}"`;
     const clipped: string[] = [];
+    // The card and tile boxes with a curved outline that an element sits in.
+    const outlines = (el: Element, tile: Element) => {
+      const found: Element[] = [];
+      for (let at: Element | null = el; at; at = at.parentElement) {
+        if (at.matches('.atm-card, [data-tile]') && getComputedStyle(at).borderTopLeftRadius !== '0px') found.push(at);
+        if (at === tile) break;
+      }
+      return found;
+    };
+    // Names the first corner whose elliptical curve cuts into the rectangle, if any.
+    const cutCorner = (r: DOMRect, outline: Element) => {
+      if (r.width === 0) return null;
+      const box = outline.getBoundingClientRect();
+      const style = getComputedStyle(outline);
+      const corners = [
+        ['top left', style.borderTopLeftRadius, box.left, box.top, r.left, r.top, 1, 1],
+        ['top right', style.borderTopRightRadius, box.right, box.top, r.right, r.top, -1, 1],
+        ['bottom left', style.borderBottomLeftRadius, box.left, box.bottom, r.left, r.bottom, 1, -1],
+        ['bottom right', style.borderBottomRightRadius, box.right, box.bottom, r.right, r.bottom, -1, -1],
+      ] as const;
+      for (const [label, radius, cornerX, cornerY, x, y, dx, dy] of corners) {
+        const [first = '0px', second = first] = radius.split(' ');
+        const size = (value: string, whole: number) => (value.endsWith('%') ? (parseFloat(value) / 100) * whole : parseFloat(value));
+        // Radii larger than the box are scaled down by one factor, as the browser does (a pill keeps round ends).
+        const [wantX, wantY] = [size(first, box.width), size(second, box.height)];
+        const scale = Math.min(1, box.width / (2 * wantX), box.height / (2 * wantY));
+        const [rx, ry] = [wantX * scale, wantY * scale];
+        if (rx <= 0 || ry <= 0) continue;
+        const centreX = cornerX + dx * rx;
+        const centreY = cornerY + dy * ry;
+        // Only a point in the corner square, beyond the curve's centre, can be cut off.
+        const inCorner = (x - centreX) * dx < 0 && (y - centreY) * dy < 0;
+        if (inCorner && ((x - centreX) / rx) ** 2 + ((y - centreY) / ry) ** 2 > 1.02) return label;
+      }
+      return null;
+    };
     const tiles = [...document.querySelectorAll<HTMLElement>('[data-tile]')].map((tile) => {
       const box = tile.getBoundingClientRect();
       const inside = (r: DOMRect, sideways: boolean) =>
@@ -47,11 +83,14 @@ function measure(page: Page): Promise<Fit> {
       for (const el of [tile, ...tile.querySelectorAll('*')].filter((e) => !e.closest('.sr-only'))) {
         const text = !!el.textContent?.trim();
         const strip = el.classList.contains('atm-hours');
-        const sideways = strip || !!el.parentElement?.closest('.atm-hours');
+        // The strip's own box must sit inside the tile; only what it holds may run past its sides.
+        const sideways = !!el.parentElement?.closest('.atm-hours');
         const style = getComputedStyle(el);
         if (scrolls(el) && !strip) fail(`scroll container: ${name(el)}`);
         if (text && !inside(el.getBoundingClientRect(), sideways)) fail(`outside its tile: ${name(el)}`);
-        if (text && el.clientHeight > 0 && el.scrollHeight > el.clientHeight + 1) {
+        // A long place name may end in an ellipsis after two lines, but only if its full text is its title too.
+        const shortened = !!text && el.getAttribute('title') === el.textContent?.trim();
+        if (text && !shortened && el.clientHeight > 0 && el.scrollHeight > el.clientHeight + 1) {
           fail(`overflows (${el.scrollHeight} > ${el.clientHeight}): ${name(el)}`);
         }
         if (text && !strip && style.overflowX !== 'visible' && el.scrollWidth > el.clientWidth + 1) {
@@ -63,6 +102,14 @@ function measure(page: Page): Promise<Fit> {
           const range = document.createRange();
           range.selectNodeContents(node);
           if (!inside(range.getBoundingClientRect(), sideways)) fail(`text outside: "${node.textContent.trim()}"`);
+          // Round, pill and rounded outlines: every line of text stays inside the curve of each shape around it.
+          if (sideways) continue;
+          for (const line of range.getClientRects()) {
+            for (const outline of outlines(el, tile)) {
+              const corner = cutCorner(line, outline);
+              if (corner) fail(`cut by the ${corner} curve of ${name(outline)}: "${node.textContent.trim()}"`);
+            }
+          }
         }
       }
       return { id: tile.dataset.tile ?? '', box: plain(box) };
@@ -155,6 +202,7 @@ const CHEATS = [
   ['text cut off with an ellipsis', "[data-tile='air'] .atm-note { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; width: 40px; }"],
   ['tiny text', "[data-tile='uv'] .atm-note { font-size: 10px; }"],
   ['text pushed out of its tile', "[data-tile='wind'] .atm-value { margin-left: 400px; }"],
+  ['text cut by a round outline', "[data-tile='uv'] .atm-card { padding: 0 !important; justify-content: flex-start !important; }"],
 ] as const;
 
 test('fit_check_catches_hidden_content', async ({ page, context }) => {
@@ -208,4 +256,54 @@ test('footer_follows_the_art_before_data', async ({ page, context }) => {
   await expect(page.locator('.atm-home')).toHaveAttribute('data-layout', 'fold');
   // Alone in the second segment, the footer starts at the top.
   expect(fold.footer.top, 'fold').toBeLessThanOrEqual(fold.art.top + 1);
+});
+
+/** The longest realistic strings and the emptiest answers, at the smallest grid and a roomier one. */
+const LONG_NAME = 'Saint-Martin-de-Belleville-les-Trois-Vallées sur la Montagne';
+const EMPTY = {
+  ...forecast(),
+  current: Object.fromEntries(Object.keys(forecast().current).map((key) => [key, null])),
+  hourly: [],
+  daily: [],
+};
+const HARD_CASES: [string, MockOptions, string][] = [
+  ['long name, AQI 180, imperial', { placeName: LONG_NAME, air: { aqi: 180, main_pollutant: 'pm10' } }, 'Unhealthy'],
+  ['longest air label', { placeName: LONG_NAME, air: { aqi: 130, main_pollutant: 'pm2_5' } }, 'Unhealthy for sensitive groups'],
+  ['every value missing', { weather: EMPTY as unknown as ReturnType<typeof forecast>, air: { aqi: null, main_pollutant: null } }, '—'],
+  ['saved forecast over two days old', { weather: forecast({ age: 50 * 60, stale: true }) }, 'Old forecast'],
+];
+
+test('long_and_missing_values_fit', async ({ browser }) => {
+  expect(LONG_NAME).toHaveLength(60);
+  for (const [label, mock, expected] of HARD_CASES) {
+    for (const size of [
+      { width: 1024, height: 620 },
+      { width: 1440, height: 780 },
+    ]) {
+      const context = await browser.newContext({ viewport: size, colorScheme: 'light' });
+      await context.grantPermissions(['geolocation']);
+      await context.setGeolocation({ latitude: 48.8584, longitude: 2.2945 });
+      await context.addInitScript(() => localStorage.setItem('atmos.settings', JSON.stringify({ units: 'imperial', motion: 'auto' })));
+      await mockServices(context, mock);
+      const page = await context.newPage();
+      await page.goto('/');
+      await expect(page.locator('.atm-card')).toHaveCount(11);
+      await expect(page.locator('main')).toContainText(expected);
+      await page.waitForTimeout(1600);
+      const where = `${label} at ${size.width}x${size.height}`;
+      if (mock.placeName) {
+        // Two lines at most, with the whole name still there for tooltips and screen readers.
+        const place = page.locator('#atm-place');
+        await expect(place).toHaveText(LONG_NAME);
+        await expect(place).toHaveAttribute('title', LONG_NAME);
+        const lines = await place.evaluate((el) => Math.round(el.clientHeight / parseFloat(getComputedStyle(el).lineHeight)));
+        expect(lines, where).toBeLessThanOrEqual(2);
+      }
+      const fit = await measure(page);
+      expect(fit.scroll.width, where).toBeLessThanOrEqual(fit.scroll.clientWidth);
+      expect(fit.scroll.height, where).toBeLessThanOrEqual(fit.scroll.clientHeight);
+      expectNoClippingOrOverlap(fit, where);
+      await context.close();
+    }
+  }
 });

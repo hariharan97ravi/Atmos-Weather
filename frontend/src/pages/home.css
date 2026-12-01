@@ -12,16 +12,10 @@ body {
 }
 
 /*
- * Text drawn straight on the scene sits on this navy veil. On its own it keeps every --atm-on-veil colour
- * above 4.5:1 over a pure white sky (a test works this out), so snow and fog days are covered.
+ * Text drawn on the scene (chips, hero, footer) sits on the theme's veil (theme.css): a white pill in light, a
+ * near-black one in dark. On its own it keeps every --atm-on-veil colour above 4.5:1 over any sky (a test works
+ * this out), so snow, fog and night are all covered.
  */
-:root {
-  --atm-veil: 6 14 32;
-  --atm-veil-alpha: 0.66;
-  --atm-on-veil: #ffffff;
-  --atm-on-veil-soft: #dfe7f5;
-  --atm-on-veil-warn: #ffe1a3;
-}
 
 /* Toolbar */
 .atm-toolbar {
@@ -53,12 +47,11 @@ body {
   min-width: 44px;
   min-height: 44px;
   padding: 0 16px 0 12px;
-  border: 1px solid rgb(255 255 255 / 0.18);
+  border: 1px solid var(--atm-line);
   border-radius: 999px;
+  box-shadow: var(--atm-shadow);
   font: 600 0.9375rem/1 var(--app-font);
   cursor: pointer;
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
 }
 
 .atm-chip.is-round { padding: 0; }
@@ -73,7 +66,7 @@ body {
   stroke-linejoin: round;
 }
 
-.atm-chip:hover { background: rgb(var(--atm-veil) / 0.75); }
+.atm-chip:hover { border-color: var(--atm-on-veil-soft); }
 
 /* Hero: the one loud thing on the page is the temperature. */
 .atm-hero {
@@ -81,10 +74,12 @@ body {
   flex-direction: column;
   align-items: center;
   padding: 20px 20px 22px;
-  border-radius: 28px;
+  border: 1px solid var(--atm-line);
+  border-radius: 26px;
+  /* A soft wash over the veil: pale blue to peach in light, a faint lift in dark. */
+  background-image: linear-gradient(155deg, var(--atm-hero-from), var(--atm-hero-to));
+  box-shadow: var(--atm-shadow);
   text-align: center;
-  -webkit-backdrop-filter: blur(16px) saturate(1.2);
-  backdrop-filter: blur(16px) saturate(1.2);
 }
 
 .atm-hero p { margin: 0; }
@@ -97,6 +92,12 @@ body {
   letter-spacing: -0.01em;
   line-height: 1.2;
   overflow-wrap: anywhere;
+  /* Two lines, then an ellipsis: the full name stays in the heading's text and title. */
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 
 .atm-hero-temp {
@@ -163,14 +164,14 @@ body {
   padding: 0 18px;
   border: 1px solid transparent;
   border-radius: 999px;
-  background: #ffffff;
+  background: var(--atm-on-veil);
   color: rgb(var(--atm-veil));
   font: 600 0.9375rem/1 var(--app-font);
   cursor: pointer;
 }
 
 .atm-hero-action.is-quiet {
-  border-color: rgb(255 255 255 / 0.6);
+  border-color: var(--atm-on-veil-soft);
   background: transparent;
   color: var(--atm-on-veil);
 }
@@ -207,7 +208,8 @@ body {
   column-gap: 12px;
   margin-top: auto;
   padding: 4px 16px;
-  border-radius: 18px;
+  border: 1px solid var(--atm-line);
+  border-radius: 24px;
   font-size: 0.875rem;
 }
 

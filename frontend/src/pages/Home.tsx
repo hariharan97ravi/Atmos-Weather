@@ -91,7 +91,8 @@ function Hero({ place, data, status, now, locating, locationMessage, onRetry, on
   const note = data && status === 'stale' ? updatedNote(data.fetched_at, now) : null;
   return (
     <section className="atm-hero" aria-labelledby="atm-place">
-      <h1 id="atm-place" className="atm-hero-place">
+      {/* A long name ends in an ellipsis after two lines; the title and the heading text keep all of it. */}
+      <h1 id="atm-place" className="atm-hero-place" title={place?.name}>
         {place?.name ?? (locating ? 'Finding your location…' : 'Atmos')}
       </h1>
       {data ? (

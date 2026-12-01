@@ -33,7 +33,7 @@ export function DailyForecast({ days, timeZone, now, units, tier }: DailyForecas
   const coldest = Math.min(...temps);
   const span = Math.max(...temps) - coldest;
   return (
-    <CardShell title="10-day forecast" icon="M5 5h14v15H5ZM5 10h14M9 3v4M15 3v4" tier={tier} wide>
+    <CardShell title="10-day forecast" icon="M5 5h14v15H5ZM5 10h14M9 3v4M15 3v4" tier={tier}>
       {shown.length === 0 ? (
         <p className="atm-value">{DASH}</p>
       ) : (

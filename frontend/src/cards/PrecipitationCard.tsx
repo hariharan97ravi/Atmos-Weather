@@ -1,6 +1,6 @@
 import type { Tier } from '../lib/tier';
 import type { UnitSystem } from '../lib/units';
-import { CardShell, Graphic, useCardMotion } from './CardShell';
+import { CardShell, Graphic, Settle, useCardMotion } from './CardShell';
 import { clamp01, DASH, positive, rounded } from './format';
 
 export interface PrecipitationCardProps {
@@ -12,7 +12,7 @@ export interface PrecipitationCardProps {
   tier: Tier;
 }
 
-/** Drops are at their largest from this many millimetres. */
+/** Drops are at their largest, and the gauge full, from this many millimetres. */
 const HEAVY_MM = 8;
 
 export function PrecipitationCard({ value, chance, units, tier }: PrecipitationCardProps) {
@@ -35,7 +35,8 @@ export function PrecipitationCard({ value, chance, units, tier }: PrecipitationC
               key={i}
               className={`atm-drop${motion !== 'none' ? ' is-looping' : ''}`}
               style={{
-                left: `${6 + i * (86 / drops)}%`,
+                // Over the mouth of the gauge.
+                left: `${30 + i * (36 / drops)}%`,
                 // Where the drop rests when nothing moves.
                 top: `${(((i * 0.618) % 1) * 60).toFixed(1)}%`,
                 width: size,
@@ -44,7 +45,17 @@ export function PrecipitationCard({ value, chance, units, tier }: PrecipitationC
               }}
             />
           ))}
-          <div className="atm-ground" />
+          {/* A rain gauge: it fills toward the brim as the amount nears a heavy fall. */}
+          <div className="atm-beaker">
+            {amount !== null && (
+              <Settle
+                motion={motion}
+                className="atm-beaker-fill"
+                from={{ transform: 'scaleY(0)' }}
+                to={{ transform: `scaleY(${clamp01(mm / HEAVY_MM).toFixed(3)})` }}
+              />
+            )}
+          </div>
         </div>
       </Graphic>
     </CardShell>

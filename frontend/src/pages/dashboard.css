@@ -38,10 +38,40 @@
 /* Two readings side by side, stacking when the text is too large for both. */
 .atm-tile:is([data-tile='rainFeels'], [data-tile='visPressure']) {
   flex-flow: row wrap;
-  gap: 8px;
+  gap: 0;
+  border: 1px solid var(--atm-line);
+  border-radius: var(--atm-radius);
+  background: rgb(var(--atm-tile));
+  box-shadow: var(--atm-shadow);
 }
 
-.atm-tile:is([data-tile='rainFeels'], [data-tile='visPressure']) > .atm-card { flex: 1 1 6.5rem; }
+/* The pair shares the tile's surface, split by a hairline. */
+.atm-tile:is([data-tile='rainFeels'], [data-tile='visPressure']) > .atm-card {
+  flex: 1 1 6.5rem;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.atm-tile:is([data-tile='rainFeels'], [data-tile='visPressure']) > .atm-card + .atm-card { box-shadow: -1px 0 0 var(--atm-line); }
+
+/* In the grid each reading of a pair has its title across the top, the numbers on the left, and its picture as big as the rest of its half allows. */
+.atm-home[data-layout='grid'] .atm-tile:is([data-tile='rainFeels'], [data-tile='visPressure']) > .atm-card {
+  display: grid;
+  grid-template-columns: fit-content(62%) minmax(0, 1fr);
+  grid-template-rows: auto auto auto 1fr;
+  column-gap: 16px;
+}
+.atm-home[data-layout='grid'] .atm-tile:is([data-tile='rainFeels'], [data-tile='visPressure']) > .atm-card > h2 { grid-column: 1 / -1; }
+.atm-home[data-layout='grid'] .atm-tile:is([data-tile='rainFeels'], [data-tile='visPressure']) > .atm-card > :not(h2, .atm-graphic) { grid-column: 1; }
+.atm-home[data-layout='grid'] .atm-tile:is([data-tile='rainFeels'], [data-tile='visPressure']) > .atm-card > .atm-graphic {
+  grid-column: 2;
+  grid-row: 2 / -1;
+  height: auto;
+  min-height: 44px;
+  margin: 0;
+  padding: 2px 0 0;
+}
 
 .atm-tile-footer {
   display: flex;
@@ -69,13 +99,13 @@
 
 /* Grid: the art runs the full height on the left; the readings fill the rest. */
 .atm-home[data-layout='grid'] {
-  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr) minmax(min-content, 2fr);
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr) minmax(min-content, 2fr);
   grid-template-areas:
-    "art hourly hourly hourly daily"
-    "art uv     wind   humidity daily"
-    "art air    sun    sun      rainFeels"
-    "art air    sun    sun      visPressure"
-    "art footer footer footer   footer";
+    "art hourly hourly hourly      daily"
+    "art uv     wind   humidity    daily"
+    "art air    sun    rainFeels   rainFeels"
+    "art air    sun    visPressure visPressure"
+    "art footer footer footer      footer";
   align-content: stretch;
   gap: 8px;
   padding:
@@ -112,33 +142,28 @@
   }
 }
 
-/* Temporary compact cards for the grid; Task 2 gives the tiles their real shapes. */
-.atm-home[data-layout='grid'] .atm-card { gap: 2px; padding: 8px 12px 9px; }
-.atm-home[data-layout='grid'] .atm-card > h2 { font-size: 0.8125rem; line-height: 1.35; }
+/* Compact tiles for the grid. Round and pill keep their own padding, which keeps text inside the curve. */
+.atm-home[data-layout='grid'] .atm-card { row-gap: 2px; }
+.atm-home[data-layout='grid'] .atm-card:not([data-shape='round'], [data-shape='pill']) { padding: 8px 12px 9px; }
+/* Type grows a little with the screen's height, so tall screens are not sparse; the rem minimum is the 1024x620 size. */
+.atm-home[data-layout='grid'] .atm-card > h2 { font-size: clamp(0.8125rem, 2vh, 1rem); line-height: 1.35; }
 /* Line heights stay at the font's own height or more, so no glyph pokes out of its box. */
-.atm-home[data-layout='grid'] .atm-value { font-size: 1.375rem; line-height: 1.35; }
-.atm-home[data-layout='grid'] .atm-note { line-height: 1.35; }
-.atm-home[data-layout='grid'] .atm-value-small { font-size: 1.1875rem; }
+.atm-home[data-layout='grid'] .atm-value { font-size: clamp(1.375rem, 3.4vh, 2.25rem); line-height: 1.35; }
+:where(.atm-home[data-layout='grid']) .atm-note { font-size: clamp(0.8125rem, 2vh, 0.9375rem); line-height: 1.35; }
+.atm-home[data-layout='grid'] .atm-value-small { font-size: clamp(1.1875rem, 3vh, 1.625rem); }
 
-/* Pictures take the room left in the tile, so they never set a row's height. Round ones stay round. */
-.atm-home[data-layout='grid'] .atm-graphic {
+/* Pictures take the room left in the tile, so they never set a row's height. */
+.atm-home[data-layout='grid'] .atm-card[data-shape='rect'] > .atm-graphic {
   flex: 1 1 0;
   height: auto;
   min-height: 28px;
-  max-height: 112px;
   padding-top: 4px;
 }
-.atm-home[data-layout='grid'] .atm-graphic:has(> :is(.atm-dial, .atm-uv)) { min-height: 36px; max-height: 80px; }
-.atm-home[data-layout='grid'] .atm-graphic > :is(.atm-dial, .atm-uv) { width: auto; aspect-ratio: 1; }
-.atm-home[data-layout='grid'] .atm-uv-disc { inset: 30%; }
-.atm-home[data-layout='grid'] .atm-graphic:has(> .atm-sky) { flex: 0 0 68px; }
-.atm-home[data-layout='grid'] .atm-gauge { zoom: 0.55; }
-.atm-home[data-layout='grid'] .atm-graphic:has(> .atm-gauge) { flex: 0 0 auto; min-height: 0; }
 
 .atm-home[data-layout='grid'] .atm-hours { margin-block: auto; }
 .atm-home[data-layout='grid'] .atm-hours li { gap: 2px; padding-block: 0; }
-.atm-home[data-layout='grid'] .atm-hours .atm-temp { line-height: 1.35; }
-.atm-home[data-layout='grid'] .atm-hours .atm-icon { width: 22px; height: 22px; }
+.atm-home[data-layout='grid'] .atm-hours .atm-temp { font-size: clamp(1.0625rem, 2.5vh, 1.375rem); line-height: 1.35; }
+.atm-home[data-layout='grid'] .atm-hours .atm-icon { width: clamp(22px, 3.4vh, 34px); height: clamp(22px, 3.4vh, 34px); }
 
 /* Spare height spreads the ten days out rather than pooling under them. */
 .atm-home[data-layout='grid'] [data-tile='daily'] ol {

@@ -1,4 +1,4 @@
-/** The frosted card every reading sits on, and the two rules for motion: how much, and when it runs. */
+/** The tile every reading sits on, in one of four shapes, and the two rules for motion: how much, and when it runs. */
 import { domAnimation, LazyMotion, m } from 'framer-motion';
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import { useMediaQuery } from '../lib/motion';
@@ -72,25 +72,32 @@ export function useRunning<T extends Element = HTMLElement>() {
   return { ref, running: onScreen && !hidden };
 }
 
+export type CardShape = 'rect' | 'round' | 'wide' | 'pill';
+export type CardTone = 'sky' | 'lime' | 'navy';
+
 export interface CardShellProps {
   title: string;
   /** Path data for a 24x24 line icon. */
   icon: string;
   tier: Tier;
-  /** Spans the whole grid row. */
-  wide?: boolean;
+  /** The outline. Round and pill keep their text inside the curve; wide puts the picture beside the text. */
+  shape?: CardShape;
+  /** One of the few accent surfaces; plain when left out. */
+  tone?: CardTone;
   children: ReactNode;
 }
 
-export function CardShell({ title, icon, tier, wide, children }: CardShellProps) {
+export function CardShell({ title, icon, tier, shape = 'rect', tone, children }: CardShellProps) {
   const motion = useCardMotion(tier);
   const { ref, running } = useRunning();
   const headingId = useId();
   return (
     <section
       ref={ref}
-      className={`atm-card flex min-w-0 flex-col gap-1 p-3.5 ${wide ? 'atm-wide' : ''}`}
+      className="atm-card flex min-w-0 flex-col gap-1 p-3.5"
       aria-labelledby={headingId}
+      data-shape={shape}
+      data-tone={tone}
       data-tier={tier}
       data-motion={motion}
       data-running={running}

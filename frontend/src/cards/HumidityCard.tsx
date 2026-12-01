@@ -13,7 +13,7 @@ export function HumidityCard({ value, dewPoint, tier }: HumidityCardProps) {
   const motion = useCardMotion(tier);
   const humidity = positive(value);
   return (
-    <CardShell title="Humidity" icon="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11Z" tier={tier}>
+    <CardShell title="Humidity" icon="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11Z" tier={tier} shape="pill" tone="sky">
       <p className="atm-value">{rounded(humidity, '%')}</p>
       <p className="atm-note">Dew point {rounded(num(dewPoint), '°')}</p>
       <Graphic empty={humidity === null}>

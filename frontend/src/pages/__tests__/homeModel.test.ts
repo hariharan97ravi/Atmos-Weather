@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import type { CurrentWeather, DayPoint, HourPoint, WeatherResponse } from '../../lib/api';
 import { isDayNow, moodInput, precipChance, todayOf, updatedNote } from '../homeModel';
 import css from '../home.css?raw';
+import theme from '../../theme.css?raw';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -87,22 +88,30 @@ test('test_stale_note_wording', () => {
 });
 
 test('test_text_on_the_scene_has_an_aa_backing', () => {
-  // The backing alone must hold white text at 4.5:1 over the brightest sky (white), so snow and fog days pass.
+  // In each theme the backing alone holds every --atm-on-veil text colour at 4.5:1 over the brightest and the
+  // darkest sky, so snow, fog and night all pass. The hero's wash stops are opaque and must pass too.
   const luminance = (rgb: number[]) => {
     const [r, g, b] = rgb.map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
     return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
   };
-  const veil = css.match(/--atm-veil: (\d+) (\d+) (\d+);/);
-  const alpha = Number(css.match(/--atm-veil-alpha: ([\d.]+);/)?.[1]);
-  expect(veil).not.toBeNull();
-  const tint = veil!.slice(1, 4).map(Number);
-  const surface = tint.map((v) => v * alpha + 255 * (1 - alpha));
+  const contrast = (a: number[], b: number[]) => {
+    const [low, high] = [luminance(a), luminance(b)].sort((x, y) => x - y);
+    return (high! + 0.05) / (low! + 0.05);
+  };
   const hex = (value: string) => [1, 3, 5].map((i) => parseInt(value.slice(i, i + 2), 16));
-  // Every text colour used on the veil is a --atm-on-veil token, and each one passes.
-  const inks = [...css.matchAll(/--atm-on-veil[\w-]*: (#[0-9a-f]{6});/gi)].map((m) => m[1]!);
-  expect(inks.length).toBeGreaterThanOrEqual(3);
-  for (const ink of inks) {
-    expect((luminance(hex(ink)) + 0.05) / (luminance(surface) + 0.05), ink).toBeGreaterThanOrEqual(4.5);
+  const light = theme.match(/^:root \{([^}]*)\}/m)![1]!;
+  const dark = theme.match(/prefers-color-scheme: dark\) \{\s*:root \{([^}]*)\}/)![1]!;
+  for (const block of [light, dark]) {
+    const veil = block.match(/--atm-veil: (\d+) (\d+) (\d+);/);
+    const alpha = Number(block.match(/--atm-veil-alpha: ([\d.]+);/)?.[1]);
+    expect(veil).not.toBeNull();
+    const tint = veil!.slice(1, 4).map(Number);
+    const surfaces = [255, 0].map((sky) => tint.map((v) => v * alpha + sky * (1 - alpha)));
+    for (const stop of ['from', 'to']) surfaces.push(hex(block.match(new RegExp(`--atm-hero-${stop}: (#[0-9a-f]{6});`))![1]!));
+    // Every text colour used on the veil is a --atm-on-veil token, and each one passes.
+    const inks = [...block.matchAll(/--atm-on-veil[\w-]*: (#[0-9a-f]{6});/gi)].map((m) => m[1]!);
+    expect(inks.length).toBeGreaterThanOrEqual(3);
+    for (const ink of inks) for (const surface of surfaces) expect(contrast(hex(ink), surface), ink).toBeGreaterThanOrEqual(4.5);
   }
   // No other colour is written straight into the rules for text on the veil.
   const veilRules = [...css.matchAll(/\.atm-(hero|footer|chip)[^{]*\{([^}]*)\}/g)].map((m) => m[2]!);

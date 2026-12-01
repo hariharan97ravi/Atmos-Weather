@@ -196,3 +196,55 @@ test('grid 1024x620 light, text at 150%', async ({ browser }) => {
   await page.screenshot({ path: '../.superpowers/sdd/2026-12-01-atmos-redesign/shots/task1/1024x620-light-text150-full.png', fullPage: true });
   await context.close();
 });
+
+const TASK2 = '../.superpowers/sdd/2026-12-01-atmos-redesign/shots/task2';
+const SKIES: [string, MockOptions][] = [
+  ['', {}],
+  ['-snow', { weather: forecast({ condition: 'snow', temp: -2 }) }],
+  ['-fog', { weather: forecast({ condition: 'fog', temp: 6 }) }],
+  ['-night', { weather: forecast({ isDay: false, temp: 9 }) }],
+];
+const TASK2_SIZES = [
+  { width: 1366, height: 650, skies: SKIES },
+  { width: 1024, height: 620, skies: SKIES.slice(0, 1) },
+  { width: 1920, height: 960, skies: SKIES.slice(0, 1) },
+];
+
+for (const { width, height, skies } of TASK2_SIZES) {
+  for (const [sky, mock] of skies) {
+    for (const scheme of ['light', 'dark'] as const) {
+      test(`task2 ${width}x${height}${sky} ${scheme}`, async ({ browser }) => {
+        const { context, page } = await open(browser, { width, height }, scheme, mock);
+        await page.goto('/');
+        await expect(page.locator('.atm-card')).toHaveCount(11);
+        await settle(page);
+        await page.screenshot({ path: `${TASK2}/${width}x${height}${sky}-${scheme}.png` });
+        await context.close();
+      });
+    }
+  }
+}
+
+test('task2 long name, unhealthy air and imperial units', async ({ browser }) => {
+  const { context, page } = await open(browser, { width: 1024, height: 620 }, 'light', {
+    placeName: 'Saint-Martin-de-Belleville-les-Trois-Vallées sur la Montagne',
+    air: { aqi: 130, main_pollutant: 'pm2_5' },
+  });
+  await context.addInitScript(() => localStorage.setItem('atmos.settings', JSON.stringify({ units: 'imperial', motion: 'auto' })));
+  await page.goto('/');
+  await expect(page.locator('.atm-card')).toHaveCount(11);
+  await settle(page);
+  await page.screenshot({ path: `${TASK2}/1024x620-long-imperial-light.png` });
+  await context.close();
+});
+
+test('task2 saved forecast over two days old', async ({ browser }) => {
+  const { context, page } = await open(browser, { width: 1024, height: 620 }, 'dark', {
+    weather: forecast({ age: 50 * 60, stale: true }),
+  });
+  await page.goto('/');
+  await expect(page.locator('.atm-card')).toHaveCount(11);
+  await settle(page);
+  await page.screenshot({ path: `${TASK2}/1024x620-old-dark.png` });
+  await context.close();
+});

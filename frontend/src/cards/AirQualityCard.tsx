@@ -18,7 +18,7 @@ export function AirQualityCard({ value, pollutant, tier }: AirQualityCardProps) 
   const specks = motion === 'medium' ? Math.ceil(density / 2) : density;
   const main = pollutantName(pollutant);
   return (
-    <CardShell title="Air quality" icon="M4 9h9M4 15h13M17 6h.01M20 11h.01M7 19h.01M9 5h.01" tier={tier}>
+    <CardShell title="Air quality" icon="M4 9h9M4 15h13M17 6h.01M20 11h.01M7 19h.01M9 5h.01" tier={tier} tone="lime">
       <p className="atm-value">{rounded(aqi, '')}</p>
       <p className="atm-note">{aqiLabel(aqi)}</p>
       <p className="atm-note">{main === DASH ? `Main pollutant ${DASH}` : `Mostly ${main}`}</p>

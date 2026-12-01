@@ -20,7 +20,7 @@ export function HourlyForecast({ hours, timeZone, now, tier }: HourlyForecastPro
   // An old cached forecast starts in the past. An unreadable time is kept, and shows a dash.
   const upcoming = hours.filter(({ time }) => !(parseTime(time).getTime() <= now - HOUR_MS)).slice(0, SHOWN);
   return (
-    <CardShell title="Hourly forecast" icon="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 7v5l3 2" tier={tier} wide>
+    <CardShell title="Hourly forecast" icon="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 7v5l3 2" tier={tier}>
       {upcoming.length === 0 ? (
         <p className="atm-value">{DASH}</p>
       ) : (

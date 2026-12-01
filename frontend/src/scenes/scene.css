@@ -22,6 +22,15 @@
   overflow: hidden;
 }
 
+/* The theme's canvas over the whole sky, so the tiles and the art stay the focus (theme.css). */
+.scene::after {
+  position: absolute;
+  inset: 0;
+  background: rgb(var(--atm-canvas));
+  content: '';
+  pointer-events: none;
+}
+
 .scene-enter {
   animation: scene-in 600ms ease both;
 }
