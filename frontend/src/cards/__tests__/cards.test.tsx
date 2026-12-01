@@ -347,6 +347,58 @@ test('test_hourly_shows_24_hours_starting_now_in_a_keyboard_scrollable_region', 
   expect(region.tabIndex).toBe(0);
 });
 
+test('hourly_keeps_24_items_with_time_icon_temp_and_rain_label', () => {
+  const { container } = render(<HourlyForecast tier="high" hours={HOURS} timeZone="UTC" now={NOW} />);
+  const items = container.querySelectorAll('li');
+  expect(items).toHaveLength(24);
+  for (const [i, item] of items.entries()) {
+    expect(item.textContent, `hour ${i}`).toMatch(i === 0 ? /^Now/ : new RegExp(`^${formatHour(hour(i).time, 'UTC')}`));
+    expect(item.querySelector('.atm-condition svg[aria-hidden="true"]'), `hour ${i}`).not.toBeNull();
+    expect(item.textContent, `hour ${i}`).toContain('Rain');
+    expect(item.textContent, `hour ${i}`).toContain('Chance of rain 40%');
+    expect(item.querySelector('.atm-temp')!.textContent, `hour ${i}`).toBe(`${Math.round(18.4 + (i % 5))}°`);
+  }
+  // The curve never holds text.
+  for (const curve of container.querySelectorAll('.atm-curve')) {
+    expect(curve.getAttribute('aria-hidden')).toBe('true');
+    expect(curve.textContent).toBe('');
+  }
+});
+
+test('hourly_missing_values_show_dashes_and_an_old_forecast_says_so', () => {
+  const blank = { time: null, temp: null, condition: null, is_day: null, precip_probability: null } as unknown as HourPoint;
+  const view = render(<HourlyForecast tier="high" hours={Array.from({ length: 24 }, () => blank)} timeZone="UTC" now={NOW} />);
+  expect(view.container.querySelectorAll('li')).toHaveLength(24);
+  expect(view.container.innerHTML).not.toMatch(BROKEN);
+  for (const temp of view.container.querySelectorAll('.atm-temp')) expect(temp.textContent).toBe('—');
+  view.unmount();
+  // Every hour is over: a dash and what to do about it.
+  const old = render(<HourlyForecast tier="high" hours={HOURS} timeZone="UTC" now={NOW + 3 * 86_400_000} />);
+  expect(old.container.querySelector('.atm-value')!.textContent).toBe('—');
+  expect(old.container.textContent).toMatch(/Hourly forecast unavailable.*refresh to update/i);
+});
+
+test('icons_do_not_animate_in_low_tier', () => {
+  const both = (tier: Tier) => (
+    <>
+      <HourlyForecast tier={tier} hours={HOURS} timeZone="UTC" now={NOW} />
+      <DailyForecast tier={tier} days={DAYS} timeZone="UTC" now={NOW} units="metric" />
+    </>
+  );
+  const view = render(both('low'));
+  expect(view.container.querySelector('.atm-icon.is-looping')).toBeNull();
+  view.rerender(both('high'));
+  const [hourly, daily] = view.container.querySelectorAll('section');
+  // Only the first six hours and today move.
+  const moving = [...hourly!.querySelectorAll('li')].map((li) => !!li.querySelector('.atm-icon.is-looping'));
+  expect(moving).toEqual(Array.from({ length: 24 }, (_, i) => i < 6));
+  const days = [...daily!.querySelectorAll('li')].map((li) => !!li.querySelector('.atm-icon.is-looping'));
+  expect(days).toEqual(Array.from({ length: 10 }, (_, i) => i === 0));
+  reduced = true;
+  act(() => mediaListeners.forEach((listener) => listener()));
+  expect(view.container.querySelector('.atm-icon.is-looping')).toBeNull();
+});
+
 test('test_rain_chance_has_a_screen_reader_label', () => {
   const { container } = render(
     <>

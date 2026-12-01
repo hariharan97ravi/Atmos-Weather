@@ -198,7 +198,8 @@ test('enlarged_text_scrolls_instead_of_clipping', async ({ page, context }) => {
 /** The check itself: each way of hiding content to fit is caught. */
 const CHEATS = [
   ['a squashed tile that scrolls', "[data-tile='daily'] .atm-card { height: 150px; flex: none; overflow: auto; }"],
-  ['a squashed hourly strip', '.atm-hours { height: 30px; }'],
+  // The strip grows to fill its tile, so the squash must also stop it growing.
+  ['a squashed hourly strip', '.atm-hours { height: 30px; flex: none; }'],
   ['text cut off with an ellipsis', "[data-tile='air'] .atm-note { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; width: 40px; }"],
   ['tiny text', "[data-tile='uv'] .atm-note { font-size: 10px; }"],
   ['text pushed out of its tile', "[data-tile='wind'] .atm-value { margin-left: 400px; }"],
@@ -266,11 +267,27 @@ const EMPTY = {
   hourly: [],
   daily: [],
 };
+const NULL_HOUR = { time: null, temp: null, condition: null, is_day: null, precip_probability: null };
 const HARD_CASES: [string, MockOptions, string][] = [
   ['long name, AQI 180, imperial', { placeName: LONG_NAME, air: { aqi: 180, main_pollutant: 'pm10' } }, 'Unhealthy'],
   ['longest air label', { placeName: LONG_NAME, air: { aqi: 130, main_pollutant: 'pm2_5' } }, 'Unhealthy for sensitive groups'],
   ['every value missing', { weather: EMPTY as unknown as ReturnType<typeof forecast>, air: { aqi: null, main_pollutant: null } }, '—'],
   ['saved forecast over two days old', { weather: forecast({ age: 50 * 60, stale: true }) }, 'Old forecast'],
+  [
+    '24 hours of long values',
+    {
+      weather: {
+        ...forecast(),
+        hourly: forecast().hourly.map((h, i) => ({ ...h, temp: -38 - (i % 3) * 30, condition: 'thunderstorm', precip_probability: 100 })),
+      },
+    },
+    '-98°',
+  ],
+  [
+    'every hourly value missing',
+    { weather: { ...forecast(), hourly: forecast().hourly.map(() => NULL_HOUR) } as unknown as ReturnType<typeof forecast> },
+    '—',
+  ],
 ];
 
 test('long_and_missing_values_fit', async ({ browser }) => {
@@ -304,6 +321,47 @@ test('long_and_missing_values_fit', async ({ browser }) => {
       expect(fit.scroll.height, where).toBeLessThanOrEqual(fit.scroll.clientHeight);
       expectNoClippingOrOverlap(fit, where);
       await context.close();
+    }
+  }
+});
+
+test('hourly_strip_scrolls_inside_its_tile_by_keyboard', async ({ page, context }) => {
+  await mockServices(context);
+  for (const scheme of ['light', 'dark'] as const) {
+    await open(page, { width: 1366, height: 650 }, scheme);
+    const strip = page.getByRole('region', { name: /scrolls sideways/i });
+    await expect(strip.locator('li')).toHaveCount(24);
+    // The curve is drawn, is hidden from screen readers, and never holds a broken number.
+    const curve = page.locator('.atm-curve');
+    await expect(curve).toHaveAttribute('aria-hidden', 'true');
+    expect(await curve.locator('.atm-curve-line').getAttribute('d')).toMatch(/^M[\d.]+ [\d.]+C/);
+    expect(await curve.evaluate((el) => el.outerHTML)).not.toMatch(/NaN|Infinity|undefined/);
+    // The current hour has its dot.
+    await expect(curve.locator('.atm-curve-now')).toHaveCount(1);
+    await strip.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(() => strip.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+    // The arrow keys alone reach the last hour.
+    for (let i = 0; i < 40; i++) await page.keyboard.press('ArrowRight');
+    const last = strip.locator('li').last();
+    await expect.poll(() =>
+      Promise.all([strip.boundingBox(), last.boundingBox()]).then(([s, l]) => !!s && !!l && l.x + l.width <= s.x + s.width + 1),
+    ).toBe(true);
+    // Only the strip moved, never the page.
+    expect(await page.evaluate(() => [scrollX, scrollY])).toEqual([0, 0]);
+  }
+});
+
+test('all_ten_days_visible_at_1024x620', async ({ page, context }) => {
+  await mockServices(context);
+  for (const scheme of ['light', 'dark'] as const) {
+    await open(page, { width: 1024, height: 620 }, scheme);
+    const rows = page.locator('[data-tile="daily"] li');
+    await expect(rows).toHaveCount(10);
+    const tile = (await page.locator('[data-tile="daily"]').boundingBox())!;
+    for (const box of await rows.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON() as DOMRect))) {
+      expect(box.top, scheme).toBeGreaterThanOrEqual(tile.y - 1);
+      expect(box.bottom, scheme).toBeLessThanOrEqual(Math.min(tile.y + tile.height, 620) + 1);
     }
   }
 });

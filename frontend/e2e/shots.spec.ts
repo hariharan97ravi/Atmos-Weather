@@ -266,3 +266,28 @@ for (const scheme of ['light', 'dark'] as const) {
     await context.close();
   });
 }
+
+const TASK3 = '../.superpowers/sdd/2026-12-01-atmos-redesign/shots/task3';
+const NULL_HOURS = { ...forecast(), hourly: forecast().hourly.map(() => ({ time: null, temp: null, condition: null, is_day: null, precip_probability: null })) };
+const TASK3_CASES: [string, { width: number; height: number }, MockOptions][] = [
+  ['1366x650', { width: 1366, height: 650 }, {}],
+  ['1366x650-rain', { width: 1366, height: 650 }, { weather: forecast({ condition: 'rain', temp: 13 }) }],
+  ['1366x650-night', { width: 1366, height: 650 }, { weather: forecast({ isDay: false, temp: 9 }) }],
+  ['1024x620', { width: 1024, height: 620 }, {}],
+  ['1920x960', { width: 1920, height: 960 }, {}],
+  ['1366x650-null-hours', { width: 1366, height: 650 }, { weather: NULL_HOURS as unknown as ReturnType<typeof forecast> }],
+  ['1366x650-old', { width: 1366, height: 650 }, { weather: forecast({ age: 50 * 60, stale: true }) }],
+];
+
+for (const [name, size, mock] of TASK3_CASES) {
+  for (const scheme of ['light', 'dark'] as const) {
+    test(`task3 ${name} ${scheme}`, async ({ browser }) => {
+      const { context, page } = await open(browser, size, scheme, mock);
+      await page.goto('/');
+      await expect(page.locator('.atm-card')).toHaveCount(11);
+      await settle(page);
+      await page.screenshot({ path: `${TASK3}/${name}-${scheme}.png` });
+      await context.close();
+    });
+  }
+}

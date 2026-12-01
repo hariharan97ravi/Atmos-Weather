@@ -41,6 +41,7 @@ export function DailyForecast({ days, timeZone, now, units, tier }: DailyForecas
           {shown.map((day, i) => {
             const low = num(day.temp_min);
             const high = num(day.temp_max);
+            const isToday = today !== null && day.date === today;
             return (
               <Settle
                 key={i}
@@ -51,9 +52,9 @@ export function DailyForecast({ days, timeZone, now, units, tier }: DailyForecas
                 to={{ opacity: 1, transform: 'translateY(0px)' }}
                 className="atm-day relative"
               >
-                <span className="font-semibold">{today !== null && day.date === today ? 'Today' : weekday(day.date)}</span>
+                <span className="font-semibold">{isToday ? 'Today' : weekday(day.date)}</span>
                 <span className="flex flex-col items-center">
-                  <ConditionIcon condition={day.condition} />
+                  <ConditionIcon condition={day.condition} animate={motion !== 'none' && isToday} />
                   {(num(day.precip_probability) ?? 0) >= 10 && (
                     <span className="atm-chance">
                       <span className="sr-only">Chance of rain </span>

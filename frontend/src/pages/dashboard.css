@@ -164,10 +164,10 @@
   padding-top: 4px;
 }
 
-.atm-home[data-layout='grid'] .atm-hours { margin-block: auto; }
-.atm-home[data-layout='grid'] .atm-hours li { gap: 2px; padding-block: 0; }
-.atm-home[data-layout='grid'] .atm-hours .atm-temp { font-size: clamp(1.0625rem, 1.0625rem + max(0px, 0.7vh - 4.55px), 1.375rem); line-height: 1.35; }
-.atm-home[data-layout='grid'] .atm-hours .atm-icon { width: clamp(22px, 3.4vh, 34px); height: clamp(22px, 3.4vh, 34px); }
+/* The hourly curve gets every spare pixel of its tile; the numbers above it grow on tall screens. */
+.atm-home[data-layout='grid'] .atm-hour { grid-template-rows: auto minmax(1.25rem, 1fr) auto auto auto; padding-block: 0 2px; }
+.atm-home[data-layout='grid'] .atm-hours .atm-temp { font-size: clamp(1.25rem, 1.25rem + max(0px, 1.1vh - 7.15px), 1.875rem); }
+.atm-home[data-layout='grid'] .atm-hours .atm-icon { width: clamp(20px, 3vh, 28px); height: clamp(20px, 3vh, 28px); }
 
 /* Spare height spreads the ten days out rather than pooling under them. */
 .atm-home[data-layout='grid'] [data-tile='daily'] ol {
@@ -178,15 +178,17 @@
 }
 
 .atm-home[data-layout='grid'] .atm-day {
-  grid-template-columns: 2.75rem 3rem 2.25rem minmax(2rem, 1fr) 2.25rem;
+  /* In em, so the columns grow with the text. */
+  grid-template-columns: 3.3em 3.2em 2.4em minmax(2rem, 1fr) 2.4em;
   gap: 6px;
   min-height: 0;
   padding-block: 1px;
-  font-size: 0.9375rem;
+  /* Grows a little on tall screens, like the other tile text, so ten days do not look sparse. */
+  font-size: clamp(0.9375rem, 0.9375rem + max(0px, 0.5vh - 3.25px), 1.125rem);
   line-height: 1.3;
 }
 
-.atm-home[data-layout='grid'] .atm-day .atm-icon { width: 20px; height: 20px; }
+.atm-home[data-layout='grid'] .atm-day .atm-icon { width: clamp(20px, 2.6vh, 26px); height: clamp(20px, 2.6vh, 26px); }
 
 /* The day's rain chance beside its icon, not under it. */
 .atm-home[data-layout='grid'] .atm-day > span:nth-child(2) {

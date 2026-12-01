@@ -349,8 +349,14 @@
 }
 .atm-beaker-fill { position: absolute; inset: 0; background: var(--atm-water); transform-origin: bottom; }
 
-/* Hourly: scrolls inside itself, never the page. */
+/*
+ * Hourly: scrolls inside itself, never the page. Every hour is a column of one width (the widest one's), so the
+ * curve behind them puts each reading at its column's middle. Each column reads, top down: temperature, the band
+ * the curve runs through, icon, rain chance, time. The band takes whatever height the tile has spare.
+ */
 .atm-hours {
+  display: flex;
+  flex: 1 1 auto;
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: thin;
@@ -359,7 +365,53 @@
 }
 .atm-card:not([data-motion='none']) .atm-hours { scroll-behavior: smooth; }
 .atm-hours:focus-visible { outline: 2px solid var(--atm-ink); outline-offset: 2px; }
+.atm-hours-track { position: relative; display: grid; flex: none; }
+.atm-hour-list { display: grid; grid-auto-columns: minmax(3.5rem, 1fr); grid-auto-flow: column; width: max-content; }
+.atm-hour {
+  display: grid;
+  grid-template-rows: auto minmax(2.75rem, 1fr) auto auto auto;
+  justify-items: center;
+  row-gap: 2px;
+  padding: 2px 5px 4px;
+}
+.atm-hour > .atm-temp { grid-row: 1; font-weight: var(--atm-num-weight); letter-spacing: -0.02em; line-height: 1.35; }
+.atm-hour-band { grid-row: 2; }
+.atm-hour > .atm-condition { grid-row: 3; }
+.atm-hour > .atm-chance { grid-row: 4; }
+.atm-hour-time { grid-row: 5; }
+.atm-curve { position: absolute; left: 0; overflow: visible; pointer-events: none; fill: none; }
+.atm-curve-line { stroke: var(--atm-ink-soft); stroke-width: 1.5; stroke-linecap: round; }
+.atm-curve-shade-top { stop-color: var(--atm-ink-soft); stop-opacity: 0.16; }
+.atm-curve-shade-end { stop-color: var(--atm-ink-soft); stop-opacity: 0; }
+.atm-curve-now { fill: var(--atm-accent); stroke: rgb(var(--atm-tile)); stroke-width: 2.5; }
+.atm-hours-empty {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+}
 .atm-condition { display: block; }
+
+/* Forecast icons that may move: the sun turns, rain and snow fall, the rest drift a little. */
+.atm-icon.is-looping { overflow: visible; }
+.atm-icon-art { transform-origin: 12px 12px; }
+.atm-icon.is-looping[data-move='spin'] .atm-icon-art { animation: atm-spin 16s linear infinite; }
+.atm-icon.is-looping[data-move='sway'] .atm-icon-art { animation: atm-sway 3.2s ease-in-out infinite alternate; }
+.atm-icon.is-looping[data-move='fall'] .atm-icon-detail { animation: atm-rain 1.2s linear infinite; }
+@keyframes atm-spin {
+  to { rotate: 360deg; }
+}
+@keyframes atm-sway {
+  from { translate: -1px 0; }
+  to { translate: 1.5px 0; }
+}
+@keyframes atm-rain {
+  from { translate: 0 -2.5px; opacity: 0; }
+  30% { opacity: 1; }
+  to { translate: 0 2.5px; opacity: 0; }
+}
 
 /* 10-day */
 .atm-day {
