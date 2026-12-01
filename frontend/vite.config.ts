@@ -17,5 +17,6 @@ export default defineConfig({
       },
     },
   ],
-  test: { environment: 'jsdom' },
+  // css: tests read stylesheets as text, and without this they arrive empty.
+  test: { environment: 'jsdom', css: true },
 });

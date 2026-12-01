@@ -1,0 +1,214 @@
+/* The weather backdrop. Decorative: it sits behind the page and never takes a tap. */
+.scene,
+.scene-stage,
+.scene-scrim,
+.scene-tint,
+.scene-depth {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.scene {
+  position: fixed;
+  z-index: -1;
+  overflow: hidden;
+  contain: strict;
+}
+
+.scene-stage {
+  overflow: hidden;
+}
+
+.scene-enter {
+  animation: scene-in 600ms ease both;
+}
+
+@keyframes scene-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* Parallax. The bleed is wider than the deepest travel, so no edge ever shows. */
+.scene-depth {
+  inset: -32px;
+  transform: translate3d(
+    calc(var(--scene-x, 0) * var(--depth) * -1),
+    calc(var(--scene-y, 0) * var(--depth) * -1),
+    0
+  );
+}
+
+.scene-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.scene-scrim {
+  background: rgb(4 10 24);
+}
+
+.scene-tint {
+  background: linear-gradient(
+    180deg,
+    transparent 20%,
+    color-mix(in srgb, var(--tint) 45%, transparent) 58%,
+    color-mix(in srgb, var(--tint) 68%, transparent) 100%
+  );
+  opacity: 0;
+  transition: opacity 3s ease-in-out;
+}
+
+.scene-tint[data-on='true'] {
+  opacity: 1;
+}
+
+/* Sun and moon. Positions are within the bled layer and line up with the ray origin. */
+.scene-sun,
+.scene-moon {
+  position: absolute;
+  left: 80%;
+  top: 13%;
+  border-radius: 50%;
+  translate: -50% -50%;
+}
+
+.scene-sun {
+  width: min(150vmin, 900px);
+  aspect-ratio: 1;
+  background: radial-gradient(
+    closest-side,
+    #fff 0 6%,
+    rgb(255 246 214 / 0.92) 8%,
+    rgb(255 228 164 / 0.42) 13%,
+    rgb(255 214 140 / 0.18) 28%,
+    rgb(255 214 140 / 0.06) 55%,
+    transparent 100%
+  );
+}
+
+.scene-moon {
+  width: clamp(44px, 10vmin, 84px);
+  aspect-ratio: 1;
+  background:
+    radial-gradient(circle at 34% 38%, rgb(176 188 214 / 0.55) 0 11%, transparent 13%),
+    radial-gradient(circle at 63% 62%, rgb(176 188 214 / 0.45) 0 15%, transparent 17%),
+    radial-gradient(circle at 60% 27%, rgb(176 188 214 / 0.35) 0 7%, transparent 9%),
+    #e9eefb;
+  box-shadow:
+    0 0 24px 6px rgb(206 218 255 / 0.35),
+    0 0 110px 44px rgb(160 180 240 / 0.16);
+}
+
+/* Each cloud rides a full-width track, so it enters and leaves off screen. */
+.scene-drift {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  animation: scene-drift linear infinite;
+}
+
+@keyframes scene-drift {
+  from { transform: translate3d(-100%, 0, 0); }
+  to { transform: translate3d(100%, 0, 0); }
+}
+
+/* A cloud is a few soft puffs over a flat base. */
+.scene-cloud {
+  max-width: 680px;
+  min-width: 300px;
+  aspect-ratio: 2.4;
+  background:
+    radial-gradient(closest-side at 50% 50%, rgb(var(--tone) / 0.9), rgb(var(--tone) / 0.45) 55%, transparent) 42% 12% / 48% 84% no-repeat,
+    radial-gradient(closest-side, rgb(var(--tone) / 0.8), rgb(var(--tone) / 0.35) 55%, transparent) 78% 55% / 42% 64% no-repeat,
+    radial-gradient(closest-side, rgb(var(--tone) / 0.75), rgb(var(--tone) / 0.3) 55%, transparent) 10% 62% / 44% 58% no-repeat,
+    radial-gradient(closest-side, rgb(var(--tone) / 0.7), rgb(var(--tone) / 0.35) 55%, transparent) 50% 90% / 100% 52% no-repeat;
+}
+
+.scene-fog {
+  position: absolute;
+  left: -50%;
+  width: 200%;
+  height: 34%;
+  background: radial-gradient(closest-side, rgb(var(--tone) / 0.42), rgb(var(--tone) / 0.22) 55%, transparent);
+  animation: scene-sway 38s ease-in-out infinite alternate;
+}
+
+.scene-fog:nth-child(1) { top: 20%; }
+.scene-fog:nth-child(2) { top: 48%; animation-duration: 29s; animation-direction: alternate-reverse; }
+.scene-fog:nth-child(3) { top: 72%; animation-duration: 47s; }
+
+@keyframes scene-sway {
+  from { transform: translate3d(-16%, 0, 0); }
+  to { transform: translate3d(16%, 0, 0); }
+}
+
+.scene-haze {
+  position: absolute;
+  inset: 40% -20% -10%;
+  background: radial-gradient(closest-side, rgb(255 168 72 / 0.34), transparent);
+  animation: scene-haze 7s ease-in-out infinite alternate;
+}
+
+@keyframes scene-haze {
+  from { transform: scale(1, 0.9); opacity: 0.55; }
+  to { transform: scale(1.08, 1.1); opacity: 1; }
+}
+
+/*
+ * Photosensitivity: two soft glows in each 11 seconds, in the upper sky only, at low strength.
+ * Keep it far below three flashes a second (a test reads these keyframes).
+ */
+.scene-lightning {
+  position: absolute;
+  inset: 0 0 35%;
+  background: radial-gradient(55% 70% at 32% 18%, rgb(214 214 255), transparent);
+  opacity: 0;
+  animation: scene-lightning 11s ease-out infinite;
+}
+
+@keyframes scene-lightning {
+  0%, 38% { opacity: 0; }
+  39.5% { opacity: 0.34; }
+  45% { opacity: 0; }
+  76% { opacity: 0; }
+  77.5% { opacity: 0.2; }
+  83%, 100% { opacity: 0; }
+}
+
+.scene-ridges {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  /* Follows the width for gentle slopes on a narrow screen; the extra covers the 32px bleed below the screen. */
+  height: clamp(170px, calc(22vw + 40px), 320px);
+  fill: rgb(var(--tone));
+}
+
+.scene-motion-button {
+  position: fixed;
+  right: calc(16px + env(safe-area-inset-right, 0px));
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  z-index: 10;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid rgb(255 255 255 / 0.35);
+  border-radius: 999px;
+  background: rgb(8 16 34 / 0.72);
+  color: #fff;
+  font: 600 0.875rem/1 system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.scene-motion-button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+
+/* SceneCanvas drops the moving layers under reduced motion; this covers the two fades that remain. */
+@media (prefers-reduced-motion: reduce) {
+  .scene-enter { animation: none; }
+  .scene-tint { transition: none; }
+}

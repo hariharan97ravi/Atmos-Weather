@@ -23,7 +23,7 @@ const DRIFT_Y_PERIOD_MS = 27_000;
 const clamp = (value: number) => Math.min(1, Math.max(-1, value)) + 0;
 
 /** Runs `start` while the page is visible and its cleanup whenever the page is hidden. */
-function whileVisible(start: () => () => void): () => void {
+export function whileVisible(start: () => () => void): () => void {
   let stop: (() => void) | undefined;
   const sync = () => {
     if (document.hidden) {
@@ -105,7 +105,7 @@ const mediaList = (query: string) =>
   typeof window.matchMedia === 'function' ? window.matchMedia(query) : undefined;
 
 /** Live media query; false where matchMedia is missing. */
-function useMediaQuery(query: string): boolean {
+export function useMediaQuery(query: string): boolean {
   const subscribe = useCallback(
     (onChange: () => void) => {
       const list = mediaList(query);
