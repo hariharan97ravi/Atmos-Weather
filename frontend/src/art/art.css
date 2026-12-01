@@ -1,0 +1,181 @@
+/*
+ * The art panel: a tall rounded picture with the page's text across its top. Until a mood has its painted art,
+ * each mood gets a painted-colour backdrop here and the drawn girl and puppy stand in the lower middle.
+ */
+.atm-art {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: clamp(440px, 76svh, 720px);
+  border: 1px solid var(--atm-line);
+  border-radius: 28px;
+  /* Backstop under the scaled layers, in the backdrop's own middle colour. */
+  background: var(--art-base);
+  box-shadow: var(--atm-shadow);
+  isolation: isolate;
+}
+
+.atm-home[data-layout='grid'] .atm-art { min-height: 0; }
+
+/* The picture's clip. It holds no text, so content that does not fit can never hide behind it. */
+.atm-art-frame {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+}
+
+/* Depth: the art is scaled 1.06 (3% to spare at each edge) and moves at most 2%, so no edge ever shows. */
+.atm-art-back {
+  position: absolute;
+  inset: 0;
+  background: var(--art-sky);
+  container-type: size;
+  transform: translate(calc(var(--scene-x, 0) * -2%), calc(var(--scene-y, 0) * -2%)) scale(1.06);
+  pointer-events: none;
+}
+
+/* Effects in front move more: bled 6% each side, moved at most 5%. */
+.atm-art-front {
+  position: absolute;
+  inset: -6%;
+  container-type: size;
+  transform: translate(calc(var(--scene-x, 0) * -5%), calc(var(--scene-y, 0) * -5%));
+  pointer-events: none;
+}
+
+.atm-art-glow,
+.atm-art-ground {
+  position: absolute;
+  inset: 0;
+}
+
+.atm-art-glow { background: var(--art-glow); }
+
+.atm-art-ground {
+  top: auto;
+  height: 34%;
+  background: var(--art-ground);
+  /* Soft horizon instead of a hard line. */
+  mask-image: linear-gradient(180deg, transparent, #000 34%);
+}
+
+/* The girl and puppy: large, bottom centre, inside the central safe area. */
+.atm-art .atm-companion {
+  position: absolute;
+  bottom: 3%;
+  left: 50%;
+  width: min(92cqw, 66cqh);
+  height: auto;
+  aspect-ratio: 200 / 160;
+  translate: -50% 0;
+}
+
+/* Falling sunflower petals. */
+.atm-petal {
+  position: absolute;
+  top: -3%;
+  left: var(--x);
+  width: 11px;
+  height: 7px;
+  border-radius: 70% 0;
+  background: #ffcd3c;
+  box-shadow: inset -2px -1px 0 rgb(214 140 20 / 0.45);
+  opacity: 0.9;
+  animation: atm-petal calc(9s + var(--i) * 0.8s) linear infinite;
+  animation-delay: calc(var(--i) * -1.7s);
+}
+
+.atm-petal:nth-child(3n) { background: #fff2c9; width: 9px; height: 6px; }
+.atm-petal:nth-child(4n + 1) { scale: 1.3; }
+
+.atm-art-front[data-running='false'] .atm-petal { animation-play-state: paused; }
+
+@keyframes atm-petal {
+  from { transform: translate(0, 0) rotate(0deg); }
+  50% { transform: translate(-9cqw, 55cqh) rotate(220deg); }
+  to { transform: translate(4cqw, 108cqh) rotate(430deg); }
+}
+
+/* The text across the top, on a backing that fades into the picture below it (WCAG AA, see theme.css). */
+.atm-art-top {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 10px 60px;
+  border-radius: 27px 27px 0 0;
+  /* Solid behind the text, then a long soft fade over the padding, so it reads as haze rather than a box. */
+  background: linear-gradient(
+    180deg,
+    rgb(var(--atm-veil) / var(--atm-art-veil-alpha)) calc(100% - 56px),
+    rgb(var(--atm-veil) / calc(var(--atm-art-veil-alpha) * 0.4)) calc(100% - 26px),
+    rgb(var(--atm-veil) / 0)
+  );
+  color: var(--atm-on-veil);
+}
+
+/* Moods. --art-base is the colour behind everything, --art-sky the backdrop, --art-glow its light. */
+.atm-art[data-mood='sunny_play'] {
+  --art-base: #9fd3ef;
+  --art-sky: linear-gradient(180deg, #4ea6e6 0%, #86c8f1 36%, #cfeaf2 56%, #f7df92 68%, #efb94a 100%);
+  --art-glow:
+    radial-gradient(circle at 80% 44%, rgb(255 252 232) 0 3.5%, rgb(255 238 178 / 0.75) 7%, rgb(255 228 150 / 0) 32%),
+    radial-gradient(ellipse 34% 7% at 22% 40%, rgb(255 255 255 / 0.85), rgb(255 255 255 / 0)),
+    radial-gradient(ellipse 26% 5% at 34% 37%, rgb(255 255 255 / 0.75), rgb(255 255 255 / 0)),
+    radial-gradient(ellipse 30% 6% at 70% 30%, rgb(255 255 255 / 0.55), rgb(255 255 255 / 0));
+  --art-ground:
+    radial-gradient(circle, rgb(255 216 70 / 0.95) 0 2.5px, transparent 3.5px) 0 0 / 17px 13px,
+    radial-gradient(circle, rgb(255 190 30 / 0.85) 0 2px, transparent 3px) 8px 6px / 17px 13px,
+    radial-gradient(ellipse 45% 28% at 22% 38%, rgb(255 214 72 / 0.9), transparent),
+    radial-gradient(ellipse 40% 24% at 80% 52%, rgb(250 194 44 / 0.85), transparent),
+    linear-gradient(180deg, #f0c24a, #a9b03e 62%, #6c8f2e);
+}
+
+.atm-art[data-mood='rain_splash'] {
+  --art-base: #8496a5;
+  --art-sky: linear-gradient(180deg, #56697c 0%, #7a8d9e 38%, #a3b2bd 62%, #8597a4 78%, #5d6f7c 100%);
+  --art-glow:
+    radial-gradient(ellipse 70% 22% at 30% 48%, rgb(226 234 242 / 0.5), rgb(226 234 242 / 0)),
+    radial-gradient(ellipse 60% 16% at 76% 60%, rgb(206 218 228 / 0.4), rgb(206 218 228 / 0));
+  --art-ground:
+    repeating-linear-gradient(90deg, rgb(200 216 228 / 0.18) 0 2px, transparent 2px 23px),
+    linear-gradient(180deg, #6f8291, #4d5d69 40%, #3d4b56);
+}
+
+.atm-art[data-mood='window_sad'] {
+  --art-base: #4b5566;
+  --art-sky: linear-gradient(180deg, #343c4b 0%, #465062 40%, #535e70 62%, #3a424f 100%);
+  --art-glow: radial-gradient(ellipse 50% 24% at 50% 62%, rgb(160 180 206 / 0.4), rgb(160 180 206 / 0));
+  --art-ground: linear-gradient(180deg, #3b4250, #2a2f39);
+}
+
+.atm-art[data-mood='night_sleep'] {
+  --art-base: #222a58;
+  --art-sky: linear-gradient(180deg, #0c1230 0%, #1a2350 42%, #2f3668 72%, #1d2147 100%);
+  --art-glow:
+    radial-gradient(circle at 74% 40%, #f4f6ff 0 3%, rgb(206 216 255 / 0.45) 5%, rgb(176 190 255 / 0) 26%),
+    radial-gradient(circle at 18% 34%, #fff 0 1px, transparent 2px),
+    radial-gradient(circle at 34% 44%, #fff 0 1px, transparent 2px),
+    radial-gradient(circle at 56% 31%, #fff 0 1.2px, transparent 2px),
+    radial-gradient(circle at 88% 52%, #fff 0 1px, transparent 2px),
+    radial-gradient(circle at 12% 55%, #fff 0 1px, transparent 2px);
+  --art-ground: linear-gradient(180deg, #232958, #141834);
+}
+
+.atm-art[data-mood='idle'] {
+  --art-base: #d9d3d8;
+  --art-sky: linear-gradient(180deg, #a9b8d6 0%, #cfcadb 38%, #ecd8d0 60%, #f1dcc0 74%, #c8b597 100%);
+  --art-glow: radial-gradient(ellipse 60% 18% at 32% 62%, rgb(255 236 210 / 0.7), rgb(255 236 210 / 0));
+  --art-ground: linear-gradient(180deg, #c3bd92, #95976c 60%, #7c8159);
+}
+
+/* Dark theme: the picture a little dimmer, so it does not glare beside the near-black tiles. */
+@media (prefers-color-scheme: dark) {
+  .atm-art-back { filter: brightness(0.86); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .atm-petal { animation: none; }
+}

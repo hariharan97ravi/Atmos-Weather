@@ -24,6 +24,8 @@ export interface SceneCanvasProps {
    * stacking context (a sticky pane is one), or it would paint over the content beside it.
    */
   motionSlot?: HTMLElement | null;
+  /** Also gets --scene-x and --scene-y (-1 to 1), written straight onto it so its owner never re-renders. */
+  parallaxTarget?: HTMLElement | null;
 }
 
 interface SceneProps {
@@ -67,8 +69,17 @@ function useCrossfade(spec: SceneSpec) {
 
 const place = (button: ReactElement, slot: HTMLElement | null) => (slot ? createPortal(button, slot) : button);
 
-export function SceneCanvas({ condition, isDay, tier, twilight = null, motionSlot = null }: SceneCanvasProps) {
+export function SceneCanvas({ condition, isDay, tier, twilight = null, motionSlot = null, parallaxTarget = null }: SceneCanvasProps) {
   const { x, y, tilt } = useParallax(tier);
+  useEffect(() => {
+    if (!parallaxTarget) return;
+    parallaxTarget.style.setProperty('--scene-x', String(x));
+    parallaxTarget.style.setProperty('--scene-y', String(y));
+    return () => {
+      parallaxTarget.style.removeProperty('--scene-x');
+      parallaxTarget.style.removeProperty('--scene-y');
+    };
+  }, [parallaxTarget, x, y]);
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
   const finePointer = useMediaQuery('(pointer: fine)');
   const effects: Tier = reducedMotion ? 'low' : tier;

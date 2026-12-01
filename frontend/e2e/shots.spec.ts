@@ -291,3 +291,61 @@ for (const [name, size, mock] of TASK3_CASES) {
     });
   }
 }
+
+const TASK4 = '../.superpowers/sdd/2026-12-01-atmos-redesign/shots/task4';
+const MOODS: [string, MockOptions][] = [
+  ['sunny', {}],
+  ['rain', { weather: forecast({ condition: 'rain', temp: 13 }) }],
+  ['window', { weather: forecast({ condition: 'thunderstorm', temp: 17 }) }],
+  ['night', { weather: forecast({ isDay: false, temp: 9 }) }],
+  ['idle', { weather: forecast({ condition: 'cloudy', temp: 15 }) }],
+];
+const TASK4_CASES: [string, { width: number; height: number }, MockOptions][] = [
+  ...MOODS.map(([mood, mock]): [string, { width: number; height: number }, MockOptions] => [`1366x650-${mood}`, { width: 1366, height: 650 }, mock]),
+  ['1024x620-sunny', { width: 1024, height: 620 }, {}],
+  ['1920x960-sunny', { width: 1920, height: 960 }, {}],
+  ['1024x620-stale', { width: 1024, height: 620 }, { weather: forecast({ age: 50 * 60, stale: true }) }],
+  ['1024x620-long-name', { width: 1024, height: 620 }, { placeName: 'Saint-Martin-de-Belleville-les-Trois-Vallées sur la Montagne' }],
+  ['1366x650-error', { width: 1366, height: 650 }, { weather: 'error' }],
+];
+
+for (const [name, size, mock] of TASK4_CASES) {
+  for (const scheme of ['light', 'dark'] as const) {
+    test(`task4 ${name} ${scheme}`, async ({ browser }) => {
+      const { context, page } = await open(browser, size, scheme, mock);
+      await page.goto('/');
+      await expect(page.locator(mock.weather === 'error' ? '.atm-hero-action' : '.atm-hero-temp')).toBeVisible();
+      await settle(page);
+      await page.screenshot({ path: `${TASK4}/${name}-${scheme}.png` });
+      await context.close();
+    });
+  }
+}
+
+for (const scheme of ['light', 'dark'] as const) {
+  test(`task4 loading ${scheme}`, async ({ browser }) => {
+    const { context, page } = await open(browser, { width: 1366, height: 650 }, scheme, {});
+    // The forecast never arrives.
+    await context.route('https://api.example.com/api/v1/weather**', () => undefined);
+    await page.goto('/');
+    await expect(page.getByText('Loading the forecast…')).toBeVisible();
+    await settle(page);
+    await page.screenshot({ path: `${TASK4}/1366x650-loading-${scheme}.png` });
+    await context.close();
+  });
+
+  test(`task4 no place ${scheme}`, async ({ browser }) => {
+    const { context, page } = await open(browser, { width: 1024, height: 620 }, scheme, {});
+    await context.clearPermissions();
+    await page.addInitScript(() => {
+      navigator.geolocation.getCurrentPosition = (_ok, fail) =>
+        fail?.({ code: 1, message: 'denied', PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3 } as GeolocationPositionError);
+    });
+    await page.goto('/');
+    await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+    await expect(page.getByRole('button', { name: 'Use my location' })).toBeVisible();
+    await settle(page);
+    await page.screenshot({ path: `${TASK4}/1024x620-no-place-${scheme}.png` });
+    await context.close();
+  });
+}

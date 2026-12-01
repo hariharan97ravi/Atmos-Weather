@@ -1,4 +1,4 @@
-/* The kid and puppy: a fixed-size decoration that never takes a tap. */
+/* The kid and puppy: a decoration that never takes a tap. 200x160 on its own; the art panel (art/art.css) sizes it to the panel. */
 .atm-companion {
   position: relative;
   width: 200px;

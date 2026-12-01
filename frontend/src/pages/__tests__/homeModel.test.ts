@@ -5,6 +5,7 @@ import css from '../home.css?raw';
 import theme from '../../theme.css?raw';
 import scene from '../../scenes/scene.css?raw';
 import sheet from '../sheet.css?raw';
+import art from '../../art/art.css?raw';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -91,7 +92,7 @@ test('test_stale_note_wording', () => {
 
 test('test_text_on_the_scene_has_an_aa_backing', () => {
   // In each theme the backing alone holds every --atm-on-veil text colour at 4.5:1 over the brightest and the
-  // darkest sky, so snow, fog and night all pass. The hero's wash stops are opaque and must pass too.
+  // darkest sky, so snow, fog and night all pass. The art panel's lighter backing must pass over any picture too.
   const luminance = (rgb: number[]) => {
     const [r, g, b] = rgb.map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
     return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
@@ -108,19 +109,32 @@ test('test_text_on_the_scene_has_an_aa_backing', () => {
     const alpha = Number(block.match(/--atm-veil-alpha: ([\d.]+);/)?.[1]);
     expect(veil).not.toBeNull();
     const tint = veil!.slice(1, 4).map(Number);
-    const surfaces = [255, 0].map((sky) => tint.map((v) => v * alpha + sky * (1 - alpha)));
-    for (const stop of ['from', 'to']) surfaces.push(hex(block.match(new RegExp(`--atm-hero-${stop}: (#[0-9a-f]{6});`))![1]!));
+    const artAlpha = Number(block.match(/--atm-art-veil-alpha: ([\d.]+);/)?.[1]);
+    expect(artAlpha).toBeGreaterThan(0);
+    const surfaces = [alpha, artAlpha].flatMap((a) => [255, 0].map((sky) => tint.map((v) => v * a + sky * (1 - a))));
     // Every text colour used on the veil is a --atm-on-veil token, and each one passes.
     const inks = [...block.matchAll(/--atm-on-veil[\w-]*: (#[0-9a-f]{6});/gi)].map((m) => m[1]!);
     expect(inks.length).toBeGreaterThanOrEqual(3);
     for (const ink of inks) for (const surface of surfaces) expect(contrast(hex(ink), surface), ink).toBeGreaterThanOrEqual(4.5);
   }
   // No other colour is written straight into the rules for text on the veil.
-  const veilRules = [...css.matchAll(/\.atm-(hero|footer|chip)[^{]*\{([^}]*)\}/g)].map((m) => m[2]!);
+  const veilRules = [
+    ...[...css.matchAll(/\.atm-(hero|footer|chip)[^{]*\{([^}]*)\}/g)].map((m) => m[2]!),
+    ...[...art.matchAll(/\.atm-art-top[^{]*\{([^}]*)\}/g)].map((m) => m[1]!),
+  ];
   for (const rule of veilRules) expect(rule).not.toMatch(/(^|[^-])color:\s*#/);
   expect(css).toMatch(/\.atm-hero-note\[data-old='true'\] \{[^}]*color: var\(--atm-on-veil-warn\)/);
   // Every piece of text drawn on the scene uses it.
-  for (const selector of ['.atm-hero', '.atm-chip', '.atm-footer']) {
+  // The art panel's text sits on its backing, solid down to the text's bottom padding before it fades.
+  expect(art).toMatch(
+    /\.atm-art-top \{[^}]*padding: \d+px \d+px 60px;[^}]*rgb\(var\(--atm-veil\) \/ var\(--atm-art-veil-alpha\)\) calc\(100% - 56px\)[^}]*color: var\(--atm-on-veil\)/,
+  );
+  // A dark picture takes the dark theme's veil and inks in either theme: the very values checked above.
+  const surface = theme.match(/\[data-surface='dark'\] \{([^}]*)\}/)![1]!;
+  const tokens = [...surface.matchAll(/(--[\w-]+): ([^;]+);/g)];
+  expect(tokens.map((m) => m[1])).toEqual(expect.arrayContaining(['--atm-veil', '--atm-veil-alpha', '--atm-on-veil', '--atm-on-veil-soft', '--atm-on-veil-warn', '--atm-art-veil-alpha']));
+  for (const [, name, value] of tokens) expect(dark, name).toContain(`${name}: ${value};`);
+  for (const selector of ['.atm-chip', '.atm-footer']) {
     expect(css).toMatch(new RegExp(`${selector.replace('.', '\\.')}[^{]*\\{[^}]*rgb\\(var\\(--atm-veil\\) / var\\(--atm-veil-alpha\\)\\)`));
   }
   // The page behind the scene is never white, overscroll included.

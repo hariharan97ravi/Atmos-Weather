@@ -174,6 +174,79 @@ for (const scheme of ['light', 'dark'] as const) {
   });
 }
 
+test('art_edges_never_show_at_full_tilt', async ({ page, context }) => {
+  await mockServices(context);
+  for (const size of SIZES) {
+    await open(page, size, 'light');
+    for (const at of [1, -1]) {
+      const label = `${size.width}x${size.height} at ${at}`;
+      const boxes = await page.evaluate((value) => {
+        const art = document.querySelector<HTMLElement>('.atm-art')!;
+        // Mouse and tilt never pass +-1; SceneCanvas leaves these alone until the pointer moves.
+        art.style.setProperty('--scene-x', String(value));
+        art.style.setProperty('--scene-y', String(value));
+        const box = (el: Element) => el.getBoundingClientRect().toJSON() as DOMRect;
+        // The frame is the picture's clip, just inside the panel's border.
+        const frame = art.querySelector('.atm-art-frame')!;
+        return { panel: box(frame), back: box(frame.querySelector('.atm-art-back')!), front: box(frame.querySelector('.atm-art-front')!) };
+      }, at);
+      for (const layer of ['back', 'front'] as const) {
+        const b = boxes[layer];
+        const covers = b.left <= boxes.panel.left && b.top <= boxes.panel.top && b.right >= boxes.panel.right && b.bottom >= boxes.panel.bottom;
+        expect(covers, `${label}: ${layer} ${JSON.stringify(b)} vs ${JSON.stringify(boxes.panel)}`).toBe(true);
+      }
+    }
+  }
+});
+
+test('art_text_stays_in_the_top_of_the_panel', async ({ page, context }) => {
+  await mockServices(context);
+  for (const size of SIZES) {
+    for (const scheme of ['light', 'dark'] as const) {
+      await open(page, size, scheme);
+      const { panel, text } = await page.evaluate(() => {
+        const art = document.querySelector('.atm-art')!.getBoundingClientRect();
+        const top = document.querySelector('.atm-art-top')!;
+        // The lowest line of text or button in the panel.
+        const bottoms = [...top.querySelectorAll('*')]
+          .filter((el) => el.matches('button') || [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim()))
+          .map((el) => el.getBoundingClientRect().bottom);
+        return { panel: { top: art.top, height: art.height }, text: Math.max(...bottoms) };
+      });
+      // The lower 60% belongs to the girl and puppy.
+      expect(text - panel.top, `${size.width}x${size.height} ${scheme}`).toBeLessThanOrEqual(panel.height * 0.4);
+    }
+  }
+});
+
+test('no_place_buttons_fit_at_1024x620', async ({ page, context }) => {
+  await context.clearPermissions();
+  await page.addInitScript(() => {
+    navigator.geolocation.getCurrentPosition = (_ok, fail) =>
+      fail?.({ code: 1, message: 'denied', PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3 } as GeolocationPositionError);
+  });
+  await mockServices(context);
+  for (const scheme of ['light', 'dark'] as const) {
+    await page.setViewportSize({ width: 1024, height: 620 });
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.goto('/');
+    await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+    const search = page.getByRole('button', { name: 'Search for a place' });
+    const locate = page.getByRole('button', { name: 'Use my location' });
+    await expect(search).toBeVisible();
+    const fit = await measure(page);
+    expect(fit.scroll.height, scheme).toBeLessThanOrEqual(fit.scroll.clientHeight);
+    expect(fit.clipped, scheme).toEqual([]);
+    const panel = (await page.locator('.atm-art').boundingBox())!;
+    for (const button of [search, locate]) {
+      const box = (await button.boundingBox())!;
+      expect(box.x >= panel.x && box.x + box.width <= panel.x + panel.width && box.y + box.height <= 620, scheme).toBe(true);
+      // Its label fits on the button.
+      expect(await button.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), scheme).toBe(true);
+    }
+  }
+});
+
 const ENLARGED = [
   { width: 1024, height: 620 },
   { width: 1280, height: 640 },

@@ -33,14 +33,14 @@
   --atm-dust: #8a734c;
   --atm-mist: 176 188 206;
 
-  /* Chips, hero and footer: the text that sits on the art and the scene. */
+  /* Chips, the art panel's text and the footer: the text that sits on the art and the scene. */
   --atm-veil: 255 255 255;
   --atm-veil-alpha: 0.96;
   --atm-on-veil: #15171c;
   --atm-on-veil-soft: #4c515b;
-  --atm-on-veil-warn: #9e4300;
-  --atm-hero-from: #d8e6fb;
-  --atm-hero-to: #fde1cb;
+  --atm-on-veil-warn: #8a3a00;
+  /* The backing across the top of the art panel: lighter, so the picture shows through. */
+  --atm-art-veil-alpha: 0.8;
 
   /* Plain pages (search sheet, settings): the tiles' canvas, inks and accent. */
   --app-surface: #f2f3f6;
@@ -87,8 +87,7 @@
     --atm-on-veil: #f2f3f5;
     --atm-on-veil-soft: #b0b5be;
     --atm-on-veil-warn: #ffc58a;
-    --atm-hero-from: #23262d;
-    --atm-hero-to: #1b1d22;
+    --atm-art-veil-alpha: 0.84;
 
     --app-surface: #121316;
     --app-raised: #1b1d22;
@@ -100,4 +99,19 @@
     --app-danger: #ffb4ab;
     --app-scrim: rgb(0 0 0 / 0.55);
   }
+}
+
+/*
+ * Text over a dark picture (the art panel's night and indoor moods) takes the dark veil and inks in either theme.
+ * Same values as the dark block above (a test keeps them equal).
+ */
+[data-surface='dark'] {
+  --atm-veil: 27 29 34;
+  --atm-veil-alpha: 0.96;
+  --atm-on-veil: #f2f3f5;
+  --atm-on-veil-soft: #b0b5be;
+  --atm-on-veil-warn: #ffc58a;
+  --atm-art-veil-alpha: 0.84;
+  --atm-line: rgb(255 255 255 / 0.08);
+  --atm-shadow: none;
 }

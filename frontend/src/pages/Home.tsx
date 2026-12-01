@@ -12,8 +12,8 @@ import { SunArcCard } from '../cards/SunArcCard';
 import { UvCard } from '../cards/UvCard';
 import { VisibilityCard } from '../cards/VisibilityCard';
 import { WindCard } from '../cards/WindCard';
-import { Companion } from '../characters/Companion';
 import { moodFor } from '../characters/moods';
+import { ArtPanel } from '../art/ArtPanel';
 import { CC_BY_URL, ExternalLink, OPEN_METEO_URL } from '../components/Credits';
 import type { WeatherResponse } from '../lib/api';
 import { getDeviceLocation, isGeoError, reverseGeocode, type GeoError } from '../lib/geo';
@@ -98,19 +98,21 @@ function Hero({ place, data, status, now, locating, locationMessage, onRetry, on
       {data ? (
         <>
           <p className="atm-hero-temp">{rounded(data.current.temp, '°')}</p>
-          <p className="atm-hero-condition">{conditionLabel(data.current.condition)}</p>
-          <p className="atm-hero-range">
-            <span>
-              <span aria-hidden="true">H </span>
-              <span className="sr-only">High </span>
-              {rounded(today?.temp_max, '°')}
-            </span>
-            <span>
-              <span aria-hidden="true">L </span>
-              <span className="sr-only">Low </span>
-              {rounded(today?.temp_min, '°')}
-            </span>
-          </p>
+          <div className="atm-hero-summary">
+            <p className="atm-hero-condition">{conditionLabel(data.current.condition)}</p>
+            <p className="atm-hero-range">
+              <span>
+                <span aria-hidden="true">H </span>
+                <span className="sr-only">High </span>
+                {rounded(today?.temp_max, '°')}
+              </span>
+              <span>
+                <span aria-hidden="true">L </span>
+                <span className="sr-only">Low </span>
+                {rounded(today?.temp_min, '°')}
+              </span>
+            </p>
+          </div>
           {note && (
             <p className="atm-hero-note" data-old={note.old}>
               {note.text}{' '}
@@ -250,6 +252,7 @@ export function Home() {
   }, [route]);
 
   const [motionSlot, setMotionSlot] = useState<HTMLDivElement | null>(null);
+  const [artPanel, setArtPanel] = useState<HTMLDivElement | null>(null);
 
   if (route === '/settings') {
     return (
@@ -271,43 +274,47 @@ export function Home() {
   const { tempC, windKmh } = data ? moodInput(data.current, units) : { tempC: null, windKmh: null };
 
   const art = (
-    <>
-      <header className="atm-toolbar">
-        <button type="button" className="atm-chip" aria-label="Search places" onClick={() => go('/search')}>
-          <Icon d={SEARCH_ICON} />
-          <span aria-hidden="true">Search</span>
-        </button>
-        <div className="atm-toolbar-end">
-          {/* The scene's "Allow motion" button lands here, in the page flow, so it covers nothing. */}
-          <div ref={setMotionSlot} className="atm-motion-slot" />
-          <button
-            ref={settingsButton}
-            type="button"
-            className="atm-chip is-round"
-            aria-label="Settings"
-            onClick={() => go('/settings')}
-          >
-            <Icon d={SETTINGS_ICON} />
+    <ArtPanel
+      ref={setArtPanel}
+      mood={data ? moodFor(condition, isDay, tempC, windKmh) : null}
+      condition={condition}
+      isDay={isDay}
+      tier={tier}
+      toolbar={
+        <header className="atm-toolbar">
+          <button type="button" className="atm-chip" aria-label="Search places" onClick={() => go('/search')}>
+            <Icon d={SEARCH_ICON} />
+            <span aria-hidden="true">Search</span>
           </button>
-        </div>
-      </header>
-      <Hero
-        place={place}
-        data={data}
-        status={status}
-        now={now}
-        locating={locating}
-        locationMessage={locationMessage}
-        onRetry={refresh}
-        onSearch={() => go('/search')}
-        onLocate={followDevice}
-      />
-      {data && (
-        <div className="atm-companion-slot">
-          <Companion mood={moodFor(condition, isDay, tempC, windKmh)} tier={tier} />
-        </div>
-      )}
-    </>
+          <div className="atm-toolbar-end">
+            {/* The scene's "Allow motion" button lands here, in the page flow, so it covers nothing. */}
+            <div ref={setMotionSlot} className="atm-motion-slot" />
+            <button
+              ref={settingsButton}
+              type="button"
+              className="atm-chip is-round"
+              aria-label="Settings"
+              onClick={() => go('/settings')}
+            >
+              <Icon d={SETTINGS_ICON} />
+            </button>
+          </div>
+        </header>
+      }
+      header={
+        <Hero
+          place={place}
+          data={data}
+          status={status}
+          now={now}
+          locating={locating}
+          locationMessage={locationMessage}
+          onRetry={refresh}
+          onSearch={() => go('/search')}
+          onLocate={followDevice}
+        />
+      }
+    />
   );
 
   const current = data?.current;
@@ -342,7 +349,10 @@ export function Home() {
   return (
     <>
       {/* Outside the dashboard: a stacking context there would let the fixed scene paint over tiles or the footer. */}
-      <SceneCanvas condition={condition} isDay={isDay} tier={tier} twilight={twilight} motionSlot={motionSlot} />
+      <SceneCanvas
+        condition={condition} isDay={isDay} tier={tier} twilight={twilight} motionSlot={motionSlot}
+        parallaxTarget={artPanel}
+      />
       <Dashboard
         layout={layout}
         tiles={tiles}

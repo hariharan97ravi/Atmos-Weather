@@ -33,7 +33,6 @@ body {
 }
 
 .atm-chip,
-.atm-hero,
 .atm-footer {
   background: rgb(var(--atm-veil) / var(--atm-veil-alpha));
   color: var(--atm-on-veil);
@@ -68,17 +67,12 @@ body {
 
 .atm-chip:hover { border-color: var(--atm-on-veil-soft); }
 
-/* Hero: the one loud thing on the page is the temperature. */
+/* Hero: the one loud thing on the page is the temperature. It sits on the art panel's backing (art.css). */
 .atm-hero {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 20px 20px 22px;
-  border: 1px solid var(--atm-line);
-  border-radius: 26px;
-  /* A soft wash over the veil: pale blue to peach in light, a faint lift in dark. */
-  background-image: linear-gradient(155deg, var(--atm-hero-from), var(--atm-hero-to));
-  box-shadow: var(--atm-shadow);
+  padding: 4px 4px 0;
   text-align: center;
 }
 
@@ -115,10 +109,18 @@ body {
   font-weight: 500;
 }
 
+/* Condition and high/low share a line when there is room. */
+.atm-hero-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  column-gap: 12px;
+}
+
 .atm-hero-range {
   display: flex;
-  gap: 14px;
-  margin-top: 2px !important;
+  gap: 12px;
   color: var(--atm-on-veil-soft);
   font-size: 1.0625rem;
   font-variant-numeric: tabular-nums;
@@ -191,14 +193,6 @@ body {
   cursor: pointer;
 }
 
-/* The kid and puppy get a row of their own, so they never cover text or a card. */
-.atm-companion-slot {
-  display: flex;
-  justify-content: center;
-}
-
-.atm-companion-slot:empty { display: none; }
-
 /* Footer: attribution next to the data. */
 .atm-footer {
   display: flex;
@@ -223,7 +217,3 @@ body {
 /* The scene's "Allow motion" button sits in the toolbar, in the page flow, so it covers nothing. */
 .atm-motion-slot { display: contents; }
 .atm-motion-slot .scene-motion-button { position: static; }
-
-@media (min-width: 600px) {
-  .atm-hero { padding-block: 28px 30px; }
-}

@@ -200,15 +200,12 @@
 .atm-home[data-layout='grid'] .atm-footer { padding-block: 0; }
 .atm-home[data-layout='grid'] .atm-footer p { margin-block: 6px; }
 
-/* The art tile: toolbar on top, then the summary, then the kid and puppy at the foot. */
-.atm-home[data-layout='grid'] [data-tile='art'] { gap: 10px; }
+/* The art tile: the panel (art/art.css) fills it, with the toolbar and summary across its top. */
 .atm-home[data-layout='grid'] .atm-toolbar { min-height: 44px; }
 .atm-home[data-layout='grid'] .atm-chip { line-height: 1.35; }
-.atm-home[data-layout='grid'] .atm-hero { padding: 14px 14px 16px; }
 .atm-home[data-layout='grid'] .atm-hero-place { line-height: 1.35; }
 /* Partly the panel's size (it must fit the art column), so zoom enlarges it a little less than other text. */
 .atm-home[data-layout='grid'] .atm-hero-temp { font-size: clamp(4.5rem, 3.5rem + 5vh, min(8.5rem, 6vw + 1rem)); line-height: 1.35; }
-.atm-home[data-layout='grid'] .atm-companion-slot { margin-top: auto; }
 
 /*
  * Foldables and dual screens: each column is exactly one segment wide and the gap is the hinge,
