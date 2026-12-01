@@ -205,16 +205,17 @@
   z-index: 10;
   min-height: 44px;
   padding: 0 18px;
-  border: 1px solid rgb(255 255 255 / 0.35);
+  border: 1px solid var(--atm-line);
   border-radius: 999px;
-  background: rgb(8 16 34 / 0.72);
-  color: #fff;
+  background: rgb(var(--atm-veil) / var(--atm-veil-alpha));
+  color: var(--atm-on-veil);
+  box-shadow: var(--atm-shadow);
   font: 600 0.875rem/1 system-ui, sans-serif;
   cursor: pointer;
 }
 
 .scene-motion-button:focus-visible {
-  outline: 2px solid #fff;
+  outline: 2px solid currentColor;
   outline-offset: 3px;
 }
 

@@ -41,6 +41,18 @@
   --atm-on-veil-warn: #9e4300;
   --atm-hero-from: #d8e6fb;
   --atm-hero-to: #fde1cb;
+
+  /* Plain pages (search sheet, settings): the tiles' canvas, inks and accent. */
+  --app-surface: #f2f3f6;
+  --app-raised: #ffffff;
+  --app-ink: #15171c;
+  --app-ink-soft: #4f545e;
+  --app-line: rgb(21 23 28 / 0.1);
+  /* The orange accent, deepened enough to be text. */
+  --app-accent: #b4480b;
+  --app-accent-ink: #ffffff;
+  --app-danger: #b3261e;
+  --app-scrim: rgb(21 23 28 / 0.4);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -77,5 +89,15 @@
     --atm-on-veil-warn: #ffc58a;
     --atm-hero-from: #23262d;
     --atm-hero-to: #1b1d22;
+
+    --app-surface: #121316;
+    --app-raised: #1b1d22;
+    --app-ink: #f2f3f5;
+    --app-ink-soft: #a2a7b0;
+    --app-line: rgb(255 255 255 / 0.1);
+    --app-accent: #ff9b45;
+    --app-accent-ink: #15171c;
+    --app-danger: #ffb4ab;
+    --app-scrim: rgb(0 0 0 / 0.55);
   }
 }

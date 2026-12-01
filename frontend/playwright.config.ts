@@ -23,7 +23,7 @@ export default defineConfig({
     timezoneId: 'Europe/Paris',
   },
   projects: [
-    { name: 'e2e', testMatch: /(responsive|fit)\.spec\.ts/ },
+    { name: 'e2e', testMatch: /(responsive|fit|theme)\.spec\.ts/ },
     { name: 'shots', testMatch: 'shots.spec.ts' },
   ],
   webServer: {

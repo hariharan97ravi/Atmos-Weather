@@ -3,6 +3,8 @@ import type { CurrentWeather, DayPoint, HourPoint, WeatherResponse } from '../..
 import { isDayNow, moodInput, precipChance, todayOf, updatedNote } from '../homeModel';
 import css from '../home.css?raw';
 import theme from '../../theme.css?raw';
+import scene from '../../scenes/scene.css?raw';
+import sheet from '../sheet.css?raw';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -123,4 +125,45 @@ test('test_text_on_the_scene_has_an_aa_backing', () => {
   }
   // The page behind the scene is never white, overscroll included.
   expect(css).toMatch(/html \{[^}]*background(-color)?: #0b1424/);
+});
+
+test('test_search_and_settings_share_the_dashboard_theme_and_pass_contrast', () => {
+  const luminance = (rgb: number[]) => {
+    const [r, g, b] = rgb.map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+  };
+  const contrast = (a: number[], b: number[]) => {
+    const [low, high] = [luminance(a), luminance(b)].sort((x, y) => x - y);
+    return (high! + 0.05) / (low! + 0.05);
+  };
+  const hex = (value: string) => [1, 3, 5].map((i) => parseInt(value.slice(i, i + 2), 16));
+  const hue = ([r, g, b]: number[]) => {
+    const [max, min] = [Math.max(r!, g!, b!), Math.min(r!, g!, b!)];
+    const h = max === r ? ((g! - b!) / (max - min)) % 6 : max === g ? (b! - r!) / (max - min) + 2 : (r! - g!) / (max - min) + 4;
+    return (h * 60 + 360) % 360;
+  };
+  const light = theme.match(/^:root \{([^}]*)\}/m)![1]!;
+  const dark = theme.match(/prefers-color-scheme: dark\) \{\s*:root \{([^}]*)\}/)![1]!;
+  for (const block of [light, dark]) {
+    const read = (name: string) => hex(block.match(new RegExp(`--${name}: (#[0-9a-f]{6});`))![1]!);
+    // The same inks as the tiles, and the one orange accent.
+    expect(read('app-ink')).toEqual(read('atm-ink'));
+    expect(read('app-ink-soft')).toEqual(read('atm-ink-soft'));
+    const accent = hue(read('app-accent'));
+    expect(accent).toBeGreaterThanOrEqual(15);
+    expect(accent).toBeLessThanOrEqual(40);
+    for (const ground of ['app-surface', 'app-raised']) {
+      for (const ink of ['app-ink', 'app-ink-soft', 'app-accent', 'app-danger']) {
+        expect(contrast(read(ink), read(ground)), `${ink} on ${ground}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+    expect(contrast(read('app-accent-ink'), read('app-accent')), 'accent button').toBeGreaterThanOrEqual(4.5);
+  }
+  // The sheet, its backdrop and the motion button carry no colour of the old navy palette.
+  const button = scene.match(/\.scene-motion-button \{[^}]*\}/)![0];
+  for (const old of [/4 10 24/, /3 10 26/, /8 16 34/, /#fff/]) {
+    expect(sheet).not.toMatch(old);
+    expect(button).not.toMatch(old);
+  }
+  expect(scene).toMatch(/\.scene-motion-button \{[^}]*rgb\(var\(--atm-veil\) \/ var\(--atm-veil-alpha\)\)[^}]*color: var\(--atm-on-veil\)/);
 });

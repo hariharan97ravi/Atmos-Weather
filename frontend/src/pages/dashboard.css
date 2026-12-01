@@ -145,12 +145,16 @@
 /* Compact tiles for the grid. Round and pill keep their own padding, which keeps text inside the curve. */
 .atm-home[data-layout='grid'] .atm-card { row-gap: 2px; }
 .atm-home[data-layout='grid'] .atm-card:not([data-shape='round'], [data-shape='pill']) { padding: 8px 12px 9px; }
-/* Type grows a little with the screen's height, so tall screens are not sparse; the rem minimum is the 1024x620 size. */
-.atm-home[data-layout='grid'] .atm-card > h2 { font-size: clamp(0.8125rem, 2vh, 1rem); line-height: 1.35; }
+/*
+ * Type grows a little on tall screens, so they are not sparse. The growth is added to a rem size and only starts
+ * above 650px of height, so browser zoom and a larger default font still enlarge text by nearly their own factor
+ * (zoom shrinks the height in CSS pixels; the rem part carries the setting). A test measures this.
+ */
+.atm-home[data-layout='grid'] .atm-card > h2 { font-size: clamp(0.8125rem, 0.8125rem + max(0px, 0.5vh - 3.25px), 1rem); line-height: 1.35; }
 /* Line heights stay at the font's own height or more, so no glyph pokes out of its box. */
-.atm-home[data-layout='grid'] .atm-value { font-size: clamp(1.375rem, 3.4vh, 2.25rem); line-height: 1.35; }
-:where(.atm-home[data-layout='grid']) .atm-note { font-size: clamp(0.8125rem, 2vh, 0.9375rem); line-height: 1.35; }
-.atm-home[data-layout='grid'] .atm-value-small { font-size: clamp(1.1875rem, 3vh, 1.625rem); }
+.atm-home[data-layout='grid'] .atm-value { font-size: clamp(1.375rem, 1.375rem + max(0px, 0.9vh - 5.85px), 2.25rem); line-height: 1.35; }
+:where(.atm-home[data-layout='grid']) .atm-note { font-size: clamp(0.8125rem, 0.8125rem + max(0px, 0.4vh - 2.6px), 0.9375rem); line-height: 1.35; }
+.atm-home[data-layout='grid'] .atm-value-small { font-size: clamp(1.1875rem, 1.1875rem + max(0px, 0.8vh - 5.2px), 1.625rem); }
 
 /* Pictures take the room left in the tile, so they never set a row's height. */
 .atm-home[data-layout='grid'] .atm-card[data-shape='rect'] > .atm-graphic {
@@ -162,7 +166,7 @@
 
 .atm-home[data-layout='grid'] .atm-hours { margin-block: auto; }
 .atm-home[data-layout='grid'] .atm-hours li { gap: 2px; padding-block: 0; }
-.atm-home[data-layout='grid'] .atm-hours .atm-temp { font-size: clamp(1.0625rem, 2.5vh, 1.375rem); line-height: 1.35; }
+.atm-home[data-layout='grid'] .atm-hours .atm-temp { font-size: clamp(1.0625rem, 1.0625rem + max(0px, 0.7vh - 4.55px), 1.375rem); line-height: 1.35; }
 .atm-home[data-layout='grid'] .atm-hours .atm-icon { width: clamp(22px, 3.4vh, 34px); height: clamp(22px, 3.4vh, 34px); }
 
 /* Spare height spreads the ten days out rather than pooling under them. */
@@ -200,7 +204,8 @@
 .atm-home[data-layout='grid'] .atm-chip { line-height: 1.35; }
 .atm-home[data-layout='grid'] .atm-hero { padding: 14px 14px 16px; }
 .atm-home[data-layout='grid'] .atm-hero-place { line-height: 1.35; }
-.atm-home[data-layout='grid'] .atm-hero-temp { font-size: clamp(4.5rem, min(7vw, 13vh), 8.5rem); line-height: 1.35; }
+/* Partly the panel's size (it must fit the art column), so zoom enlarges it a little less than other text. */
+.atm-home[data-layout='grid'] .atm-hero-temp { font-size: clamp(4.5rem, 3.5rem + 5vh, min(8.5rem, 6vw + 1rem)); line-height: 1.35; }
 .atm-home[data-layout='grid'] .atm-companion-slot { margin-top: auto; }
 
 /*

@@ -13,7 +13,7 @@
   background: var(--app-surface);
   color: var(--app-ink);
   font-family: var(--app-font);
-  box-shadow: 0 -12px 40px rgb(3 10 26 / 0.3);
+  box-shadow: 0 -12px 40px rgb(0 0 0 / 0.28);
 }
 
 @media (min-width: 600px) {
@@ -25,7 +25,7 @@
 }
 
 .atm-sheet::backdrop {
-  background: rgb(4 10 24 / 0.5);
+  background: var(--app-scrim);
 }
 
 .atm-sheet-head {
@@ -68,6 +68,8 @@
 }
 
 .atm-sheet-input::placeholder { color: var(--app-ink-soft); }
+/* The browser's own clear button is blue; grey keeps the single orange accent. */
+.atm-sheet-input::-webkit-search-cancel-button { filter: grayscale(1); }
 .atm-sheet-input:focus-visible { outline: 2px solid var(--app-accent); outline-offset: 1px; }
 
 .atm-sheet-status {

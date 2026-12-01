@@ -212,18 +212,27 @@
   to { transform: translateX(-50%); }
 }
 
-/* UV: a ring around the round tile that fills clockwise with the UV level, and glows like the sun. */
-.atm-uv,
+/* UV: a ring in its own square inside the round tile, so the fill is exact at any size. */
+.atm-uv {
+  position: absolute;
+  inset: 0;
+  width: min(100cqw, 100cqh);
+  height: auto;
+  margin: auto;
+  aspect-ratio: 1;
+}
 .atm-uv-glow { position: absolute; inset: 0; }
 .atm-uv svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; fill: none; }
-.atm-uv ellipse { vector-effect: non-scaling-stroke; stroke-linecap: round; }
-.atm-uv-track { stroke: var(--atm-track); stroke-width: 5px; }
-.atm-uv-arc { stroke: var(--atm-sun); stroke-width: 5px; }
-.atm-uv-halo { stroke: var(--atm-sun); stroke-width: 9px; opacity: 0.5; filter: blur(4px); }
+.atm-uv circle { stroke-linecap: round; }
+.atm-uv-track { stroke: var(--atm-track); stroke-width: 3.5; }
+.atm-uv-arc { stroke: var(--atm-sun); stroke-width: 3.5; }
+.atm-uv-halo { stroke: var(--atm-sun); stroke-width: 7; opacity: 0.45; }
+/* The soft glow costs a blur: only a tier that may move pays for it. */
+.atm-card:is([data-tier='high'], [data-tier='medium']):is([data-motion='high'], [data-motion='medium']) .atm-uv-halo { filter: blur(3px); }
 .atm-uv-halo.is-looping { animation: atm-pulse 3s ease-in-out infinite alternate; }
 @keyframes atm-pulse {
-  from { opacity: 0.25; }
-  to { opacity: 0.75; }
+  from { opacity: 0.2; }
+  to { opacity: 0.7; }
 }
 
 /* Air quality */

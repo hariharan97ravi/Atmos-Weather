@@ -248,3 +248,21 @@ test('task2 saved forecast over two days old', async ({ browser }) => {
   await page.screenshot({ path: `${TASK2}/1024x620-old-dark.png` });
   await context.close();
 });
+
+for (const scheme of ['light', 'dark'] as const) {
+  test(`task2 search sheet and settings ${scheme}`, async ({ browser }) => {
+    const { context, page } = await open(browser, { width: 1366, height: 650 }, scheme, {
+      places: [{ name: 'Lyon', admin: 'Auvergne-Rhône-Alpes', country: 'France', lat: 45.75, lon: 4.85 }],
+    });
+    await page.goto('/');
+    await expect(page.locator('.atm-card')).toHaveCount(11);
+    await page.getByRole('button', { name: 'Search places' }).click();
+    await page.getByLabel('Search for a city').fill('Lyon');
+    await expect(page.getByRole('button', { name: /^Lyon/ })).toBeVisible();
+    await settle(page);
+    await page.screenshot({ path: `${TASK2}/search-1366x650-${scheme}.png` });
+    await page.goto('/settings');
+    await page.screenshot({ path: `${TASK2}/settings-1366x650-${scheme}.png` });
+    await context.close();
+  });
+}

@@ -496,6 +496,36 @@ test('test_tiles_are_solid_and_the_sky_is_muted_in_both_themes', () => {
   }
 });
 
+test('test_low_tier_and_reduced_motion_pay_for_no_blur', () => {
+  // Blur is the costly part of a glow: only a high or medium tier that is also allowed to move draws it.
+  expect(css).not.toMatch(/\[data-motion='none'\][^{]*\{[^}]*blur\(/);
+  const { container } = render(<UvCard tier="low" value={3} />);
+  expect(container.querySelector('section')!.getAttribute('data-tier')).toBe('low');
+  const blurred = [...css.matchAll(/([^{}]+)\{[^{}]*blur\(\d+px\)/g)].map((match) => match[1]!);
+  expect(blurred.length).toBeGreaterThan(0);
+  for (const selector of blurred) {
+    expect(selector).toMatch(/\[data-tier='(high|medium)'\]/);
+    expect(selector).toMatch(/\[data-motion='(high|medium)'\]/);
+  }
+});
+
+test('test_uv_ring_fills_by_its_share_and_draws_nothing_at_zero', () => {
+  const arc = (value: number) => {
+    const { container, unmount } = render(<UvCard tier="low" value={value} />);
+    const found = container.querySelector('.atm-uv-arc');
+    const result = found && { dash: found.getAttribute('stroke-dasharray'), length: found.getAttribute('pathLength') };
+    unmount();
+    return result;
+  };
+  expect(arc(4)).toEqual({ dash: '36.4 100', length: '100' });
+  expect(arc(14)).toEqual({ dash: '100 100', length: '100' });
+  // A zero-length dash with round caps would still paint a dot.
+  expect(arc(0)).toBeNull();
+  // Drawn in its own square, so the dash is never measured in screen pixels.
+  expect(css).not.toMatch(/vector-effect/);
+  expect(css).toMatch(/\.atm-uv \{[^}]*aspect-ratio: 1/);
+});
+
 test('test_each_card_reports_its_shape', () => {
   const view = render(
     <>
