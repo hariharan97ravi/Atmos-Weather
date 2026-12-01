@@ -9,7 +9,8 @@ export default defineConfig({
       configResolved({ env }) {
         if (!isApiUrl(String(env.VITE_API_URL ?? '').trim())) {
           throw new Error(
-            'VITE_API_URL must be an absolute http(s) URL, or "/" for same origin. ' +
+            'VITE_API_URL must be an absolute http(s) URL without credentials, "?" or "#", ' +
+              'or "/" for same origin. ' +
               'Set it before building (see frontend/.env.example).',
           );
         }

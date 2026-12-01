@@ -4,8 +4,9 @@ export function isApiUrl(value: string): boolean {
   // The pattern is needed because URL() also accepts forms such as "http:host".
   if (!/^https?:\/\/[^/]/i.test(value)) return false;
   try {
-    new URL(value);
-    return true;
+    const url = new URL(value);
+    // No credentials (they would ship to browsers), and no ? or # (the API path would land after them).
+    return !url.username && !url.password && !/[?#]/.test(value);
   } catch {
     return false;
   }

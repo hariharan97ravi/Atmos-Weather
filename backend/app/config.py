@@ -1,9 +1,12 @@
 from pydantic import Field, field_validator
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
     """All limits and TTLs; each can be overridden by the matching env var."""
+
+    # A mispasted secret must not reach the startup traceback.
+    model_config = SettingsConfigDict(hide_input_in_errors=True)
 
     app_env: str = "development"
 

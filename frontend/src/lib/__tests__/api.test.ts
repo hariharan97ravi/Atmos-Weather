@@ -107,7 +107,21 @@ test.each(['', '   '])('test_production_never_falls_back_to_localhost (%j)', asy
   expect(fetchMock).not.toHaveBeenCalled();
 });
 
-test.each(['http://', '/api', 'api.example.test', '//example.test', 'ftp://example.test', 'http:example.test'])(
+test.each([
+  'http://',
+  '/api',
+  'api.example.test',
+  '//example.test',
+  'ftp://example.test',
+  'http:example.test',
+  'https://user:pw@api.example.test',
+  'https://token@api.example.test',
+  'https://:pw@api.example.test',
+  'https://api.example.test?x=1',
+  'https://api.example.test/#frag',
+  'https://api.example.test?',
+  'https://api.example.test/#',
+])(
   'test_bad_base_is_api_error (%s)',
   async (base) => {
     vi.stubEnv('VITE_API_URL', base);

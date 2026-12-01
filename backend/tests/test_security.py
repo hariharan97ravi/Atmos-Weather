@@ -1,6 +1,7 @@
 import json
 import logging
 import time
+import traceback
 from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any
@@ -10,6 +11,7 @@ import structlog
 from fastapi import Request
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
+from pydantic_settings import SettingsError
 
 from app.config import Settings
 from app.dependencies import get_client_ip
@@ -548,6 +550,19 @@ def test_secret_is_stripped_of_surrounding_whitespace(
     with running(app_env="production") as client:
         assert client.get(BAD_COORDS, headers=AUTH).status_code == 422
         assert client.get(BAD_COORDS).status_code == 403
+
+
+@pytest.mark.parametrize("name", ["FORECAST_TTL_S", "ALLOWED_ORIGINS"])
+def test_settings_error_does_not_show_the_bad_value(
+    name: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv(name, "abc-secret-looking")
+    with pytest.raises((ValidationError, SettingsError)) as caught:
+        Settings()
+    # the whole chain, as a startup traceback would print it
+    shown = "".join(traceback.format_exception(caught.value))
+    assert name.lower() in shown.lower()
+    assert "abc-secret-looking" not in shown
 
 
 def test_redaction_is_fast_on_a_long_digit_run() -> None:
