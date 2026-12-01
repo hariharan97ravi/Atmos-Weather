@@ -186,3 +186,13 @@ for (const size of [
     });
   }
 }
+
+test('grid 1024x620 light, text at 150%', async ({ browser }) => {
+  const { context, page } = await open(browser, { width: 1024, height: 620 }, 'light', {});
+  await page.goto('/');
+  await expect(page.locator('.atm-hero-temp')).toHaveText('21°');
+  await page.addStyleTag({ content: 'html { font-size: 150% !important; }' });
+  await settle(page);
+  await page.screenshot({ path: '../.superpowers/sdd/2026-12-01-atmos-redesign/shots/task1/1024x620-light-text150-full.png', fullPage: true });
+  await context.close();
+});

@@ -24,9 +24,13 @@ interface Fit {
   /** Text outside its tile, or a box whose text overflows it. */
   clipped: string[];
   attribution: Box | null;
+  belowFooter: number;
 }
 
-/** Measures the page. Text inside a scroll container (the hourly strip) is reachable by scrolling, so only the container is checked. */
+/**
+ * Measures the page. The only scrolling allowed inside a tile is the hourly strip, sideways: its hours may sit
+ * beside the tile, never above or below it. Any other scroll container in a tile counts as clipping.
+ */
 function measure(page: Page): Promise<Fit> {
   return page.evaluate(() => {
     const plain = (r: DOMRect) => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom });
@@ -35,30 +39,36 @@ function measure(page: Page): Promise<Fit> {
     const clipped: string[] = [];
     const tiles = [...document.querySelectorAll<HTMLElement>('[data-tile]')].map((tile) => {
       const box = tile.getBoundingClientRect();
-      const inside = (r: DOMRect) =>
-        r.width === 0 || (r.left >= box.left - 1 && r.right <= box.right + 1 && r.top >= box.top - 1 && r.bottom <= box.bottom + 1);
+      const inside = (r: DOMRect, sideways: boolean) =>
+        r.width === 0 ||
+        ((sideways || (r.left >= box.left - 1 && r.right <= box.right + 1)) && r.top >= box.top - 1 && r.bottom <= box.bottom + 1);
+      const fail = (what: string) => clipped.push(`${tile.dataset.tile}: ${what}`);
       // Screen-reader text is clipped to 1px on purpose.
       for (const el of [tile, ...tile.querySelectorAll('*')].filter((e) => !e.closest('.sr-only'))) {
-        let scroller = el.parentElement;
-        while (scroller && scroller !== tile && !scrolls(scroller)) scroller = scroller.parentElement;
-        const inScroller = !!scroller && scroller !== tile;
-        if (!inScroller && !inside(el.getBoundingClientRect()) && (el.textContent ?? '').trim()) {
-          clipped.push(`${tile.dataset.tile}: outside its tile: ${name(el)}`);
+        const text = !!el.textContent?.trim();
+        const strip = el.classList.contains('atm-hours');
+        const sideways = strip || !!el.parentElement?.closest('.atm-hours');
+        const style = getComputedStyle(el);
+        if (scrolls(el) && !strip) fail(`scroll container: ${name(el)}`);
+        if (text && !inside(el.getBoundingClientRect(), sideways)) fail(`outside its tile: ${name(el)}`);
+        if (text && el.clientHeight > 0 && el.scrollHeight > el.clientHeight + 1) {
+          fail(`overflows (${el.scrollHeight} > ${el.clientHeight}): ${name(el)}`);
         }
-        if (!inScroller && !scrolls(el) && (el.textContent ?? '').trim() && el.scrollHeight > el.clientHeight + 1 && el.clientHeight > 0) {
-          clipped.push(`${tile.dataset.tile}: overflows (${el.scrollHeight} > ${el.clientHeight}): ${name(el)}`);
+        if (text && !strip && style.overflowX !== 'visible' && el.scrollWidth > el.clientWidth + 1) {
+          fail(`cut off sideways (${el.scrollWidth} > ${el.clientWidth}): ${name(el)}`);
         }
-        if (inScroller) continue;
         for (const node of el.childNodes) {
           if (node.nodeType !== Node.TEXT_NODE || !node.textContent?.trim()) continue;
+          if (parseFloat(style.fontSize) < 12) fail(`text under 12px (${style.fontSize}): "${node.textContent.trim()}"`);
           const range = document.createRange();
           range.selectNodeContents(node);
-          if (!inside(range.getBoundingClientRect())) clipped.push(`${tile.dataset.tile}: text outside: "${node.textContent.trim()}"`);
+          if (!inside(range.getBoundingClientRect(), sideways)) fail(`text outside: "${node.textContent.trim()}"`);
         }
       }
       return { id: tile.dataset.tile ?? '', box: plain(box) };
     });
     const link = document.querySelector('a[href="https://open-meteo.com/"]');
+    const footer = document.querySelector('.atm-footer');
     const root = document.documentElement;
     return {
       scroll: { width: root.scrollWidth, clientWidth: root.clientWidth, height: root.scrollHeight, clientHeight: root.clientHeight },
@@ -66,6 +76,8 @@ function measure(page: Page): Promise<Fit> {
       tiles,
       clipped,
       attribution: link ? plain(link.getBoundingClientRect()) : null,
+      // Room under the footer to the end of the page: the grid's bottom padding.
+      belowFooter: footer ? root.scrollHeight - (footer.getBoundingClientRect().bottom + scrollY) : -1,
     };
   });
 }
@@ -75,6 +87,7 @@ const overlaps = (a: Box, b: Box) => a.left < b.right - 1 && b.left < a.right - 
 function expectNoClippingOrOverlap(fit: Fit, label: string) {
   expect(fit.tiles.length, label).toBe(10);
   expect(fit.clipped, label).toEqual([]);
+  expect(fit.belowFooter, `${label}: bottom padding`).toBeGreaterThanOrEqual(5);
   for (const [i, a] of fit.tiles.entries()) {
     for (const b of fit.tiles.slice(i + 1)) expect(overlaps(a.box, b.box), `${label}: ${a.id} overlaps ${b.id}`).toBe(false);
   }
@@ -114,13 +127,85 @@ for (const scheme of ['light', 'dark'] as const) {
   });
 }
 
+const ENLARGED = [
+  { width: 1024, height: 620 },
+  { width: 1280, height: 640 },
+  { width: 1366, height: 650 },
+];
+
 test('enlarged_text_scrolls_instead_of_clipping', async ({ page, context }) => {
   await mockServices(context);
-  for (const scheme of ['light', 'dark'] as const) {
-    await open(page, { width: 1366, height: 650 }, scheme);
-    await page.addStyleTag({ content: 'html { font-size: 150% !important; }' });
-    await page.waitForTimeout(300);
-    const fit = await measure(page);
-    expectNoClippingOrOverlap(fit, `1366x650 ${scheme}, text at 150%`);
+  for (const size of ENLARGED) {
+    for (const scheme of ['light', 'dark'] as const) {
+      await open(page, size, scheme);
+      await page.addStyleTag({ content: 'html { font-size: 150% !important; }' });
+      await page.waitForTimeout(300);
+      const label = `${size.width}x${size.height} ${scheme}, text at 150%`;
+      const fit = await measure(page);
+      expect(fit.scroll.width, label).toBeLessThanOrEqual(fit.scroll.clientWidth);
+      expectNoClippingOrOverlap(fit, label);
+    }
   }
+});
+
+/** The check itself: each way of hiding content to fit is caught. */
+const CHEATS = [
+  ['a squashed tile that scrolls', "[data-tile='daily'] .atm-card { height: 150px; flex: none; overflow: auto; }"],
+  ['a squashed hourly strip', '.atm-hours { height: 30px; }'],
+  ['text cut off with an ellipsis', "[data-tile='air'] .atm-note { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; width: 40px; }"],
+  ['tiny text', "[data-tile='uv'] .atm-note { font-size: 10px; }"],
+  ['text pushed out of its tile', "[data-tile='wind'] .atm-value { margin-left: 400px; }"],
+] as const;
+
+test('fit_check_catches_hidden_content', async ({ page, context }) => {
+  await mockServices(context);
+  await open(page, { width: 1366, height: 650 }, 'light');
+  expect((await measure(page)).clipped).toEqual([]);
+  for (const [cheat, css] of CHEATS) {
+    const tag = await page.addStyleTag({ content: css });
+    expect((await measure(page)).clipped.length, cheat).toBeGreaterThan(0);
+    await tag.evaluate((el) => (el as Element).remove());
+  }
+});
+
+/** Before the forecast arrives only the art tile shows; the footer must not sit below a stack of empty rows. */
+test('footer_follows_the_art_before_data', async ({ page, context }) => {
+  await mockServices(context, { weather: 'error' });
+  const place = async () => {
+    await page.goto('/');
+    await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+    return page.evaluate(() => {
+      const art = document.querySelector('[data-tile="art"]')!.getBoundingClientRect();
+      const footer = document.querySelector('.atm-tile-footer')!.getBoundingClientRect();
+      return { art: { top: art.top, bottom: art.bottom }, footer: { top: footer.top, bottom: footer.bottom }, height: innerHeight };
+    });
+  };
+  for (const size of [
+    { width: 360, height: 740 },
+    { width: 768, height: 1024 },
+  ]) {
+    await page.setViewportSize(size);
+    const { art, footer } = await place();
+    expect(footer.top - art.bottom, `pages ${size.width}`).toBeLessThanOrEqual(13);
+  }
+  await page.setViewportSize({ width: 1366, height: 650 });
+  const grid = await place();
+  expect(grid.footer.bottom, 'grid').toBeLessThanOrEqual(grid.height);
+
+  const cdp = await context.newCDPSession(page);
+  try {
+    await cdp.send('Emulation.setDeviceMetricsOverride', {
+      width: 1114,
+      height: 705,
+      deviceScaleFactor: 1,
+      mobile: false,
+      displayFeature: { orientation: 'vertical', offset: 540, maskLength: 34 },
+    });
+  } catch {
+    test.skip(true, 'This browser cannot emulate a fold');
+  }
+  const fold = await place();
+  await expect(page.locator('.atm-home')).toHaveAttribute('data-layout', 'fold');
+  // Alone in the second segment, the footer starts at the top.
+  expect(fold.footer.top, 'fold').toBeLessThanOrEqual(fold.art.top + 1);
 });

@@ -11,7 +11,9 @@
   grid-template-columns: minmax(0, 1fr);
   grid-template-areas: 'art' 'hourly' 'daily' 'uv' 'wind' 'humidity' 'air' 'sun' 'rainFeels' 'visPressure' 'footer';
   align-content: start;
-  gap: 12px;
+  /* Rows are spaced by the tiles' own margins: a row left empty before the forecast arrives adds no gap. */
+  column-gap: 12px;
+  row-gap: 0;
   width: 100%;
   min-height: 100dvh;
   margin: 0 auto;
@@ -28,6 +30,7 @@
   flex-direction: column;
   gap: 12px;
   min-width: 0;
+  margin-bottom: 12px;
 }
 
 .atm-tile > .atm-card { flex: 1 1 auto; }
@@ -66,7 +69,7 @@
 
 /* Grid: the art runs the full height on the left; the readings fill the rest. */
 .atm-home[data-layout='grid'] {
-  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 2fr);
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr) minmax(min-content, 2fr);
   grid-template-areas:
     "art hourly hourly hourly daily"
     "art uv     wind   humidity daily"
@@ -81,6 +84,9 @@
     calc(6px + env(safe-area-inset-bottom, 0px))
     calc(12px + env(safe-area-inset-left, 0px));
 }
+
+/* The grid's own gaps space it, and they never move: every area is always in the template. */
+.atm-home[data-layout='grid'] > .atm-tile { margin-bottom: 0; }
 
 /*
  * Tall enough for everything: the grid fills the screen, and each row still grows to fit its content.
@@ -97,11 +103,17 @@
       minmax(min-content, 0.55fr)
       minmax(min-content, 0.55fr)
       auto;
+    padding-bottom: 0;
+  }
+
+  /* The bottom padding lives in the last row, so it stays when oversized content runs past the grid. */
+  .atm-home[data-layout='grid'] > :is(.atm-tile-footer, [data-tile='art']) {
+    padding-bottom: calc(6px + env(safe-area-inset-bottom, 0px));
   }
 }
 
 /* Temporary compact cards for the grid; Task 2 gives the tiles their real shapes. */
-.atm-home[data-layout='grid'] .atm-card { gap: 2px; padding: 9px 12px 10px; }
+.atm-home[data-layout='grid'] .atm-card { gap: 2px; padding: 8px 12px 9px; }
 .atm-home[data-layout='grid'] .atm-card > h2 { font-size: 0.8125rem; line-height: 1.35; }
 /* Line heights stay at the font's own height or more, so no glyph pokes out of its box. */
 .atm-home[data-layout='grid'] .atm-value { font-size: 1.375rem; line-height: 1.35; }
@@ -137,7 +149,7 @@
 }
 
 .atm-home[data-layout='grid'] .atm-day {
-  grid-template-columns: 2.75rem 3rem 2.25rem minmax(12px, 1fr) 2.25rem;
+  grid-template-columns: 2.75rem 3rem 2.25rem minmax(2rem, 1fr) 2.25rem;
   gap: 6px;
   min-height: 0;
   padding-block: 1px;
@@ -185,6 +197,8 @@
       "art rainFeels"
       "art visPressure"
       "art footer";
+    /* Only the last row flexes, so the art's height lands there, never in rows left empty before data. */
+    grid-template-rows: repeat(9, auto) 1fr;
     max-width: none;
     margin: 0;
     padding: calc(8px + env(safe-area-inset-top, 0px)) 0 calc(20px + env(safe-area-inset-bottom, 0px));
@@ -192,6 +206,7 @@
 
   .atm-tile,
   .atm-tile-footer { padding-inline: 20px; }
+  .atm-tile-footer { justify-content: flex-start; }
 
   .atm-tile[data-tile='art'] {
     position: sticky;
