@@ -91,3 +91,28 @@ test('test_caller_abort_is_not_reported_as_api_error', async () => {
   await result;
   await expect(searchPlaces('paris', controller.signal)).rejects.toMatchObject({ name: 'AbortError' });
 });
+
+test.each(['/', ' / '])('test_slash_base_means_same_origin (%j)', async (base) => {
+  vi.stubEnv('VITE_API_URL', base);
+  reply('{}');
+  await fetchAirQuality(1, 2);
+  expect(sentUrl()).toBe(`${window.location.origin}/api/v1/air-quality?lat=1&lon=2`);
+});
+
+test.each(['', '   '])('test_production_never_falls_back_to_localhost (%j)', async (base) => {
+  vi.stubEnv('DEV', false);
+  vi.stubEnv('VITE_API_URL', base);
+  reply('{}');
+  await expect(searchPlaces('paris')).rejects.toMatchObject({ name: 'ApiError', status: 0 });
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+test.each(['http://', '/api', 'api.example.test', '//example.test', 'ftp://example.test', 'http:example.test'])(
+  'test_bad_base_is_api_error (%s)',
+  async (base) => {
+    vi.stubEnv('VITE_API_URL', base);
+    reply('{}');
+    await expect(searchPlaces('paris')).rejects.toMatchObject({ name: 'ApiError', status: 0 });
+    expect(fetchMock).not.toHaveBeenCalled();
+  },
+);

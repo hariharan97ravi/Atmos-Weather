@@ -1,4 +1,5 @@
 /** Client for our FastAPI proxy, the only weather backend the app talks to. */
+import { isApiUrl } from './apiUrl';
 import { roundCoord, type UnitSystem } from './units';
 
 // These types mirror backend/app/schemas/weather.py.
@@ -108,11 +109,6 @@ function retryAfterSeconds(body: unknown, headers: Headers): number | null {
 
 /** Rejects with ApiError, or with an AbortError if the caller's signal cancelled the request. */
 async function get<T>(path: string, params: Record<string, string>, signal?: AbortSignal): Promise<T> {
-  // A public address, not a secret.
-  const base = (import.meta.env.VITE_API_URL || 'http://localhost:8000').replace(/\/+$/, '');
-  const url = new URL(`${base}/api/v1/${path}`);
-  url.search = new URLSearchParams(params).toString();
-
   // AbortSignal.any() and .timeout() are missing on older phones, so combine by hand.
   const controller = new AbortController();
   const abort = () => controller.abort();
@@ -123,6 +119,12 @@ async function get<T>(path: string, params: Record<string, string>, signal?: Abo
   let response: Response | undefined;
   let body: unknown;
   try {
+    // A public address, not a secret. Only dev and test may fall back to localhost.
+    const configured = import.meta.env.VITE_API_URL?.trim() || (import.meta.env.DEV ? 'http://localhost:8000' : '');
+    if (!isApiUrl(configured)) throw new Error('VITE_API_URL is missing or invalid');
+    const base = (configured === '/' ? window.location.origin : configured).replace(/\/+$/, '');
+    const url = new URL(`${base}/api/v1/${path}`);
+    url.search = new URLSearchParams(params).toString();
     response = await fetch(url, { credentials: 'omit', signal: controller.signal });
     body = await response.json(); // never undefined when it succeeds
   } catch {
