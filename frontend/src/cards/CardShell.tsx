@@ -54,9 +54,9 @@ const subscribeVisibility = (onChange: () => void) => {
   return () => document.removeEventListener('visibilitychange', onChange);
 };
 
-/** False while the card is off screen or the tab is hidden, so its loops can rest. */
-function useRunning() {
-  const ref = useRef<HTMLElement>(null);
+/** False while the element is off screen or the tab is hidden, so its loops can rest. */
+export function useRunning<T extends Element = HTMLElement>() {
+  const ref = useRef<T>(null);
   const [onScreen, setOnScreen] = useState(true);
   const hidden = useSyncExternalStore(subscribeVisibility, () => document.hidden);
   useEffect(() => {

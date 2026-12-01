@@ -1,0 +1,52 @@
+/* The kid and puppy: a fixed-size decoration that never takes a tap. */
+.atm-companion {
+  position: relative;
+  width: 200px;
+  height: 160px;
+  pointer-events: none;
+  user-select: none;
+}
+
+.atm-companion > svg,
+.atm-companion-lottie {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Laid out while it loads, so the player can measure it. */
+.atm-companion-lottie[data-ready='false'] { visibility: hidden; }
+
+/* Moving parts turn and stretch about their own box, not the corner of the drawing. */
+.atm-companion [class^='cmp-'] { transform-box: fill-box; }
+.cmp-wag { transform-origin: 0% 100%; }
+.cmp-sway, .cmp-breathe, .cmp-hop { transform-origin: 50% 100%; }
+.cmp-twinkle, .cmp-ripple { transform-origin: 50% 50%; }
+
+/* No motion level, no animation: each part rests where it is drawn. */
+.atm-companion:is([data-motion='high'], [data-motion='medium']) .cmp-wag { animation: cmp-wag 0.5s ease-in-out infinite alternate; }
+.atm-companion:is([data-motion='high'], [data-motion='medium']) .cmp-sway { animation: cmp-sway 2.4s ease-in-out infinite alternate; }
+.atm-companion:is([data-motion='high'], [data-motion='medium']) .cmp-hop { animation: cmp-hop 0.9s ease-in-out infinite alternate; }
+.atm-companion:is([data-motion='high'], [data-motion='medium']) .cmp-breathe { animation: cmp-breathe 2.6s ease-in-out infinite alternate; }
+.atm-companion:is([data-motion='high'], [data-motion='medium']) .cmp-twinkle { animation: cmp-twinkle 1.8s ease-in-out infinite alternate; }
+.atm-companion:is([data-motion='high'], [data-motion='medium']) .cmp-fall { animation: cmp-fall 1.2s linear infinite; }
+.atm-companion:is([data-motion='high'], [data-motion='medium']) .cmp-ripple { animation: cmp-ripple 1.6s ease-out infinite alternate; }
+
+/* Medium tier settles after a few turns. */
+.atm-companion[data-motion='medium'] [class^='cmp-'] { animation-iteration-count: 4; }
+
+.atm-companion[data-running='false'] * { animation-play-state: paused !important; }
+
+@keyframes cmp-wag { from { transform: rotate(-14deg); } to { transform: rotate(14deg); } }
+@keyframes cmp-sway { from { transform: rotate(-4deg); } to { transform: rotate(4deg); } }
+@keyframes cmp-hop { from { transform: translateY(0); } to { transform: translateY(-4px); } }
+@keyframes cmp-breathe { from { transform: scaleY(1); } to { transform: scaleY(1.04); } }
+@keyframes cmp-twinkle { from { opacity: 1; transform: scale(1); } to { opacity: 0.45; transform: scale(0.75); } }
+@keyframes cmp-fall {
+  from { transform: translateY(-6px); opacity: 0.55; }
+  30% { opacity: 1; }
+  to { transform: translateY(8px); opacity: 0.55; }
+}
+@keyframes cmp-ripple { from { transform: scale(0.94); } to { transform: scale(1.05); } }
