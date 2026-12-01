@@ -27,6 +27,7 @@ const ALL = CONDITIONS.flatMap((c) => [sceneFor(c, true), sceneFor(c, false)]);
 const REDUCED = '(prefers-reduced-motion: reduce)';
 
 let reduced: boolean;
+let finePointer: boolean;
 const mediaListeners = new Set<() => void>();
 let frames: Map<number, FrameRequestCallback>;
 let nextFrame: number;
@@ -53,6 +54,7 @@ const withContext = (context: CanvasRenderingContext2D | null) =>
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   reduced = false;
+  finePointer = true;
   frames = new Map();
   nextFrame = 0;
   requested = 0;
@@ -65,7 +67,7 @@ beforeEach(() => {
   vi.stubGlobal('matchMedia', (query: string) => ({
     get matches() {
       // A desktop: a mouse and no tilt sensor, so the only timers and idle frames are the scene's own.
-      return query === REDUCED ? reduced : query === '(pointer: fine)';
+      return query === REDUCED ? reduced : query === '(pointer: fine)' && finePointer;
     },
     addEventListener: (_: string, listener: () => void) => mediaListeners.add(listener),
     removeEventListener: (_: string, listener: () => void) => mediaListeners.delete(listener),
@@ -81,6 +83,13 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
+
+/** An iOS-like sensor that asks first. */
+const stubPermission = () => {
+  const requestPermission = vi.fn(() => new Promise<string>(() => {}));
+  vi.stubGlobal('DeviceOrientationEvent', Object.assign(class extends Event {}, { requestPermission }));
+  return requestPermission;
+};
 
 const props = (over: Partial<SceneCanvasProps> = {}): SceneCanvasProps => ({
   condition: 'rain',
@@ -167,11 +176,18 @@ test('test_rapid_changes_keep_two_layers_and_one_timer', () => {
   for (const condition of ['snow', 'fog', 'clear', 'rain', 'wind'] as const) {
     view.update({ condition });
     expect(scenes(view.container).length).toBe(2);
+    // The bottom layer must be opaque, or the page shows through mid-fade.
+    const [bottom, top] = view.container.querySelectorAll('[data-scene]');
+    expect(bottom!.classList.contains('scene-enter'), `under ${condition}`).toBe(false);
+    expect(top!.classList.contains('scene-enter')).toBe(true);
     expect(vi.getTimerCount()).toBe(1);
     advance(100);
   }
   advance(600);
   expect(scenes(view.container)).toEqual(['wind-day']);
+  expect(view.container.querySelector('.scene-enter')).toBeNull();
+  // Backstop: even with no layer painted, white text stays on a dark colour.
+  expect(css).toMatch(/\.scene \{[^}]*background-color: #[0-9a-f]{6};/);
   view.update({ condition: 'fog' });
   view.unmount();
   expect(vi.getTimerCount()).toBe(0);
@@ -244,8 +260,8 @@ test('test_reduced_motion_is_live_and_removes_effects', () => {
 });
 
 test('test_scene_is_decorative_and_motion_button_requests_inside_the_tap', () => {
-  const requestPermission = vi.fn(() => new Promise<string>(() => {}));
-  vi.stubGlobal('DeviceOrientationEvent', Object.assign(class extends Event {}, { requestPermission }));
+  finePointer = false;
+  const requestPermission = stubPermission();
   const { container } = mount();
   expect(container.querySelector('.scene')?.getAttribute('aria-hidden')).toBe('true');
   const button = screen.getByRole('button', { name: 'Allow motion' });
@@ -253,6 +269,13 @@ test('test_scene_is_decorative_and_motion_button_requests_inside_the_tap', () =>
   fireEvent.click(button);
   // Synchronous: iOS rejects the call once the tap handler has returned.
   expect(requestPermission).toHaveBeenCalledTimes(1);
+});
+
+test('test_no_motion_button_with_a_mouse_even_if_the_browser_asks_permission', () => {
+  // Desktop Chromium has requestPermission too, but the mouse already drives the parallax.
+  stubPermission();
+  mount();
+  expect(screen.queryByRole('button')).toBeNull();
 });
 
 test('test_no_motion_button_without_a_permission_prompt', () => {
@@ -263,7 +286,9 @@ test('test_no_motion_button_without_a_permission_prompt', () => {
 test('test_lightning_is_subtle_and_under_three_flashes_per_second', () => {
   const duration = Number(css.match(/animation: scene-lightning (\d+)s/)?.[1]);
   const body = css.match(/@keyframes scene-lightning \{([\s\S]*?)\n\}/)![1]!;
-  const peaks = [...body.matchAll(/([\d.]+)% \{ opacity: (0\.\d+)/g)].map((m) => ({ at: Number(m[1]), level: Number(m[2]) }));
+  const peaks = [...body.matchAll(/([\d.]+)% \{[^}]*?opacity: ([\d.]+)/g)]
+    .map((m) => ({ at: Number(m[1]), level: Number(m[2]) }))
+    .filter((peak) => peak.level > 0);
   expect(duration).toBeGreaterThanOrEqual(8);
   expect(peaks.length).toBeGreaterThan(0);
   expect(peaks.length).toBeLessThanOrEqual(3);

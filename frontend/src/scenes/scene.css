@@ -14,6 +14,8 @@
   z-index: -1;
   overflow: hidden;
   contain: strict;
+  /* Backstop behind the scenes, so white text never lands on the bare page. */
+  background-color: #0b1424;
 }
 
 .scene-stage {

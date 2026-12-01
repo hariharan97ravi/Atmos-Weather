@@ -62,6 +62,7 @@ function useCrossfade(spec: SceneSpec) {
 export function SceneCanvas({ condition, isDay, tier, twilight = null }: SceneCanvasProps) {
   const { x, y, tilt } = useParallax(tier);
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
+  const finePointer = useMediaQuery('(pointer: fine)');
   const effects: Tier = reducedMotion ? 'low' : tier;
   const stack = useCrossfade(sceneFor(condition, isDay));
   return (
@@ -71,7 +72,8 @@ export function SceneCanvas({ condition, isDay, tier, twilight = null }: SceneCa
           // The background sits on the wrapper, so each scene is opaque as it fades over the last.
           <div
             key={key}
-            className={key === 0 ? 'scene-stage' : 'scene-stage scene-enter'}
+            // By position: whatever is at the bottom must be opaque, even if its own fade was cut short.
+            className={index === 0 ? 'scene-stage' : 'scene-stage scene-enter'}
             data-scene={spec.id}
             style={{ background: gradientOf(spec) }}
           >
@@ -88,7 +90,8 @@ export function SceneCanvas({ condition, isDay, tier, twilight = null }: SceneCa
           />
         ))}
       </div>
-      {tilt.state === 'needs-permission' && (
+      {/* Desktop Chromium asks for permission too, but there the mouse already drives the parallax. */}
+      {tilt.state === 'needs-permission' && !finePointer && (
         // Called straight from the tap: iOS refuses if anything is awaited first.
         <button type="button" className="scene-motion-button" onClick={() => void tilt.request()}>
           Allow motion
