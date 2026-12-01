@@ -230,19 +230,28 @@ test('test_tilt_late_reading_replaces_drift', () => {
 
 test('test_tilt_first_reading_is_neutral', () => {
   const { result } = renderHook(() => useTilt());
-  tiltTo(45, 5);
+  tiltTo(45, 0);
   advance(SETTLE_MS);
   expect(result.current).toMatchObject({ state: 'active', x: 0, y: 0 });
-  tiltTo(60, 20);
+  tiltTo(60, 0);
+  advance(SETTLE_MS);
+  expect(result.current.x).toBeCloseTo(0);
+  expect(result.current.y).toBeCloseTo(0.5);
+});
+
+test('test_tilt_single_axis_equals_gamma', () => {
+  const { result } = renderHook(() => useTilt());
+  tiltTo(0, 5);
+  tiltTo(0, 20);
   advance(SETTLE_MS);
   expect(result.current.x).toBeCloseTo(0.5);
-  expect(result.current.y).toBeCloseTo(0.5);
+  expect(result.current.y).toBeCloseTo(0);
 });
 
 test('test_tilt_values_clamped_to_unit_range', () => {
   const { result } = renderHook(() => useTilt());
   tiltTo(0, 0);
-  tiltTo(120, -85);
+  tiltTo(40, -70);
   advance(SETTLE_MS);
   expect(result.current).toMatchObject({ x: -1, y: 1 });
 });
@@ -267,8 +276,8 @@ test.each([
   tiltTo(0, 0);
   tiltTo(15, 6);
   advance(SETTLE_MS);
-  expect(result.current.x).toBeCloseTo(x);
-  expect(result.current.y).toBeCloseTo(y);
+  expect(result.current.x).toBeCloseTo(x, 1);
+  expect(result.current.y).toBeCloseTo(y, 1);
 });
 
 test('test_tilt_uses_window_orientation_without_screen_orientation', () => {
@@ -278,8 +287,8 @@ test('test_tilt_uses_window_orientation_without_screen_orientation', () => {
   tiltTo(0, 0);
   tiltTo(15, 6);
   advance(SETTLE_MS);
-  expect(result.current.x).toBeCloseTo(-0.5);
-  expect(result.current.y).toBeCloseTo(0.2);
+  expect(result.current.x).toBeCloseTo(-0.5, 1);
+  expect(result.current.y).toBeCloseTo(0.2, 1);
 });
 
 test('test_tilt_recalibrates_when_orientation_changes', () => {
@@ -306,6 +315,71 @@ test('test_tilt_pauses_while_hidden', () => {
   expect(result.current.state).toBe('unsupported');
   show(false);
   expect(vi.getTimerCount()).toBe(0);
+});
+
+// Euler angles jump near upright although the device barely moved.
+
+test('test_tilt_landscape_pitch_past_vertical_does_not_swing_sideways', () => {
+  screenAngle = 90;
+  const { result } = renderHook(() => useTilt());
+  // Landscape, 10 degrees short of upright, then 20 degrees further.
+  tiltTo(2, -80);
+  tiltTo(178, 80);
+  advance(SETTLE_MS);
+  expect(result.current.x).toBeCloseTo(0);
+  expect(result.current.y).toBeCloseTo(20 / 30);
+});
+
+test('test_tilt_upright_portrait_small_roll_stays_small', () => {
+  const { result } = renderHook(() => useTilt());
+  // Nearly upright, then turned 3 degrees like a steering wheel.
+  tiltTo(88, 0);
+  tiltTo(86.39, 56.31);
+  advance(SETTLE_MS);
+  expect(result.current.x).toBeCloseTo(0.1);
+  expect(result.current.y).toBeCloseTo(0);
+});
+
+test('test_tilt_late_sensor_eases_from_the_drift_position', () => {
+  const { result } = renderHook(() => useTilt());
+  advance(2000);
+  advance(3000);
+  const { x, y } = result.current;
+  expect(x).toBeGreaterThan(0.05);
+  tiltTo(40, 0);
+  expect(result.current).toMatchObject({ state: 'active', x, y });
+  advance(16);
+  expect(result.current.x).toBeGreaterThan(x * 0.7);
+  expect(result.current.x).toBeLessThan(x);
+  advance(SETTLE_MS);
+  expect(result.current).toMatchObject({ x: 0, y: 0 });
+});
+
+test('test_parallax_eases_from_the_pointer_position_to_tilt', () => {
+  media = { [FINE]: true };
+  const { result } = renderHook(() => useParallax('high'));
+  move(1000, 0);
+  advance(SETTLE_MS);
+  tiltTo(40, 0);
+  expect(result.current).toMatchObject({ x: 1, y: -1, tilt: { state: 'active' } });
+  advance(16);
+  expect(result.current.x).toBeGreaterThan(0.7);
+  expect(result.current.x).toBeLessThan(1);
+  advance(SETTLE_MS);
+  expect(result.current).toMatchObject({ x: 0, y: 0 });
+});
+
+test('test_drift_stays_a_single_loop_after_hide_and_show', () => {
+  const { result } = renderHook(() => useTilt());
+  advance(2000);
+  advance(3000);
+  show(false);
+  expect(vi.getTimerCount()).toBe(0);
+  show(true);
+  advance(2000);
+  advance(1000);
+  expect(vi.getTimerCount()).toBe(1);
+  expect(result.current.x).not.toBe(0);
 });
 
 // Merged
@@ -337,7 +411,7 @@ test('test_parallax_reacts_to_reduced_motion_changes', () => {
   const listening = motionListeners();
   const { result } = renderHook(() => useParallax('high'));
   tiltTo(0, 0);
-  tiltTo(30, 30);
+  tiltTo(40, 60);
   advance(SETTLE_MS);
   expect(result.current).toMatchObject({ x: 1, y: 1 });
   setMedia(REDUCED, true);
@@ -390,7 +464,7 @@ test('test_parallax_works_without_match_media', () => {
   vi.stubGlobal('matchMedia', undefined);
   const { result } = renderHook(() => useParallax('high'));
   tiltTo(0, 0);
-  tiltTo(0, 30);
+  tiltTo(0, 40);
   advance(SETTLE_MS);
   expect(result.current.x).toBe(1);
 });

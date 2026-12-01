@@ -39,21 +39,53 @@ function whileVisible(start: () => () => void): () => void {
   };
 }
 
-/** Low-pass filter: at most one publish per animation frame, and no frames once it reaches the target. */
-function createEaser(publish: (offset: Offset) => void) {
-  let current = ZERO;
-  let target = ZERO;
+/** The position on screen. Sources share it, so each one carries on from where the last one left it. */
+interface Output {
+  read(): Offset;
+  write(next: Offset): void;
+}
+
+/** Goes back to the centre only when motion is switched off, never when the source changes. */
+function useOutput(enabled: boolean): [Offset, Output] {
+  const [offset, setOffset] = useState(ZERO);
+  const [output] = useState((): Output => {
+    let current = ZERO;
+    return {
+      read: () => current,
+      write: (next) => {
+        current = next;
+        setOffset(next);
+      },
+    };
+  });
+  useEffect(() => {
+    if (!enabled) return;
+    return () => output.write(ZERO);
+  }, [enabled, output]);
+  return [enabled ? offset : ZERO, output];
+}
+
+/** One low-pass step from `from` towards `to`. */
+const lowPass = (from: Offset, to: Offset): Offset => ({
+  x: from.x + (to.x - from.x) * SMOOTHING,
+  y: from.y + (to.y - from.y) * SMOOTHING,
+});
+
+/** Eases the output: at most one write per animation frame, and no frames once it reaches the target. */
+function createEaser(output: Output) {
+  // Unset until the source has something to say, so an idle source never moves the output.
+  let target: Offset | undefined;
   let frame = 0;
   const run = () => {
-    if (!frame && (current.x !== target.x || current.y !== target.y)) frame = requestAnimationFrame(step);
+    const { x, y } = output.read();
+    if (!frame && target && (x !== target.x || y !== target.y)) frame = requestAnimationFrame(step);
   };
   const step = () => {
     frame = 0;
-    const x = current.x + (target.x - current.x) * SMOOTHING;
-    const y = current.y + (target.y - current.y) * SMOOTHING;
-    const settled = Math.abs(target.x - x) < SETTLED && Math.abs(target.y - y) < SETTLED;
-    current = settled ? target : { x, y };
-    publish(current);
+    if (!target) return;
+    const next = lowPass(output.read(), target);
+    const settled = Math.abs(target.x - next.x) < SETTLED && Math.abs(target.y - next.y) < SETTLED;
+    output.write(settled ? target : next);
     run();
   };
   return {
@@ -85,13 +117,10 @@ function useMediaQuery(query: string): boolean {
   return useSyncExternalStore(subscribe, () => mediaList(query)?.matches ?? false);
 }
 
-/** Mouse position over the window, -1 to 1 on each axis. */
-export function usePointerParallax(enabled = true): Offset {
-  const [offset, setOffset] = useState(ZERO);
-
+function usePointerSource(enabled: boolean, output: Output): void {
   useEffect(() => {
     if (!enabled) return;
-    const easer = createEaser(setOffset);
+    const easer = createEaser(output);
     const onMove = (event: PointerEvent) => {
       // A finger dragging the page must not drag the scene.
       if (event.pointerType !== 'mouse' || !window.innerWidth || !window.innerHeight) return;
@@ -108,13 +137,15 @@ export function usePointerParallax(enabled = true): Offset {
         easer.pause();
       };
     });
-    return () => {
-      stop();
-      setOffset(ZERO);
-    };
-  }, [enabled]);
+    return stop;
+  }, [enabled, output]);
+}
 
-  return enabled ? offset : ZERO;
+/** Mouse position over the window, -1 to 1 on each axis. */
+export function usePointerParallax(enabled = true): Offset {
+  const [offset, output] = useOutput(enabled);
+  usePointerSource(enabled, output);
+  return offset;
 }
 
 // iOS adds a static permission call that the DOM types do not know about.
@@ -129,16 +160,24 @@ function screenAngle(): number {
   return ((angle % 360) + 360) % 360;
 }
 
-/** Shortest signed difference for an angle that repeats every `period` degrees. */
-const angleDelta = (from: number, to: number, period: number) =>
-  ((((to - from + period / 2) % period) + period) % period) - period / 2;
+/** Shortest signed difference between two angles in degrees. */
+const angleDelta = (from: number, to: number) => ((((to - from + 180) % 360) + 360) % 360) - 180;
 
-/** Moves the sensor's device axes onto the screen's axes. */
-function toScreenAxes(beta: number, gamma: number, angle: number): Offset {
-  if (angle === 90) return { x: beta, y: -gamma };
-  if (angle === 180) return { x: -gamma, y: -beta };
-  if (angle === 270) return { x: -beta, y: gamma };
-  return { x: gamma, y: beta };
+const RAD = Math.PI / 180;
+
+/**
+ * Left-right (roll) and front-back (pitch) tilt of the screen in degrees.
+ * Raw beta and gamma jump near upright, so both are rebuilt from the "up" direction they describe,
+ * which moves smoothly. With one axis moving on an unrotated screen they equal gamma and beta.
+ */
+// shortcut: pitch is unstable with the screen rolled about 90 degrees onto a side edge; hold the last pitch there if it shows.
+function screenTilt(beta: number, gamma: number, angle: number) {
+  // "Up" in device axes (x right, y to the top edge, z out of the screen), from the W3C Z-X'-Y'' rotation.
+  const x = -Math.cos(beta * RAD) * Math.sin(gamma * RAD);
+  const y = Math.sin(beta * RAD);
+  const z = Math.cos(beta * RAD) * Math.cos(gamma * RAD);
+  const [right, top] = angle === 90 ? [-y, x] : angle === 180 ? [-x, -y] : angle === 270 ? [y, -x] : [x, y];
+  return { roll: Math.asin(clamp(-right)) / RAD, pitch: Math.atan2(top, z) / RAD };
 }
 
 /**
@@ -146,11 +185,15 @@ function toScreenAxes(beta: number, gamma: number, angle: number): Offset {
  * `request` must be called straight from a tap. With `drift`, a denied or missing sensor moves slowly on its own.
  */
 export function useTilt(enabled = true, drift = true) {
+  const [offset, output] = useOutput(enabled);
+  return { ...useTiltSource(enabled, drift, output), ...offset };
+}
+
+function useTiltSource(enabled: boolean, drift: boolean, output: Output) {
   const [permission, setPermission] = useState<'prompt' | 'granted' | 'denied'>(() =>
     orientationApi()?.requestPermission ? 'prompt' : 'granted',
   );
   const [sensor, setSensor] = useState<'idle' | 'active' | 'unsupported'>('idle');
-  const [offset, setOffset] = useState(ZERO);
 
   const state: TiltState = !enabled
     ? 'idle'
@@ -176,18 +219,20 @@ export function useTilt(enabled = true, drift = true) {
   const listening = enabled && permission === 'granted';
   useEffect(() => {
     if (!listening || !orientationApi()) return;
-    const easer = createEaser(setOffset);
-    let neutral: { beta: number; gamma: number; angle: number } | undefined;
+    const easer = createEaser(output);
+    let neutral: { roll: number; pitch: number; angle: number } | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    // shortcut: beta/gamma flip when a landscape device is held near vertical; use the gravity vector if that shows.
     const onReading = ({ beta, gamma }: DeviceOrientationEvent) => {
       if (typeof beta !== 'number' || typeof gamma !== 'number' || !Number.isFinite(beta + gamma)) return;
       clearTimeout(timer);
       setSensor('active');
       const angle = screenAngle();
-      if (neutral?.angle !== angle) neutral = { beta, gamma, angle };
-      const moved = toScreenAxes(angleDelta(neutral.beta, beta, 360), angleDelta(neutral.gamma, gamma, 180), angle);
-      easer.to({ x: clamp(moved.x / FULL_TILT_DEG), y: clamp(moved.y / FULL_TILT_DEG) });
+      const now = screenTilt(beta, gamma, angle);
+      if (neutral?.angle !== angle) neutral = { ...now, angle };
+      easer.to({
+        x: clamp((now.roll - neutral.roll) / FULL_TILT_DEG),
+        y: clamp(angleDelta(neutral.pitch, now.pitch) / FULL_TILT_DEG),
+      });
     };
     const stop = whileVisible(() => {
       window.addEventListener('deviceorientation', onReading);
@@ -203,9 +248,8 @@ export function useTilt(enabled = true, drift = true) {
     return () => {
       stop();
       setSensor('idle');
-      setOffset(ZERO);
     };
-  }, [listening]);
+  }, [listening, output]);
 
   const drifting = drift && (state === 'denied' || state === 'unsupported');
   useEffect(() => {
@@ -217,22 +261,20 @@ export function useTilt(enabled = true, drift = true) {
       const step = (now: number) => {
         elapsed += last === undefined ? 0 : now - last;
         last = now;
-        setOffset({
+        const target = {
           x: DRIFT_X * Math.sin((elapsed / DRIFT_X_PERIOD_MS) * 2 * Math.PI),
           y: DRIFT_Y * Math.sin((elapsed / DRIFT_Y_PERIOD_MS) * 2 * Math.PI),
-        });
+        };
+        output.write(lowPass(output.read(), target));
         frame = requestAnimationFrame(step);
       };
       let frame = requestAnimationFrame(step);
       return () => cancelAnimationFrame(frame);
     });
-    return () => {
-      stop();
-      setOffset(ZERO);
-    };
-  }, [drifting]);
+    return stop;
+  }, [drifting, output]);
 
-  return { state, request, ...(enabled ? offset : ZERO) };
+  return { state, request };
 }
 
 /** The one motion source for the UI, including the state and request for its "allow motion" button. */
@@ -240,10 +282,9 @@ export function useParallax(tier: Tier) {
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
   const finePointer = useMediaQuery('(pointer: fine)');
   const enabled = tier !== 'low' && !reducedMotion;
+  const [{ x, y }, output] = useOutput(enabled);
   // No drift next to a mouse: the two would fight.
-  const tilt = useTilt(enabled, !finePointer);
-  const usePointer = finePointer && tilt.state !== 'active';
-  const pointer = usePointerParallax(enabled && usePointer);
-  const { x, y } = usePointer ? pointer : tilt;
-  return { x, y, tilt: { state: tilt.state, request: tilt.request } };
+  const tilt = useTiltSource(enabled, !finePointer, output);
+  usePointerSource(enabled && finePointer && tilt.state !== 'active', output);
+  return { x, y, tilt };
 }

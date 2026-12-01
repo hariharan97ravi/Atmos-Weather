@@ -73,6 +73,19 @@ test('test_measure_fps_is_undefined_without_raf', async () => {
   await expect(measureFps()).resolves.toBeUndefined();
 });
 
+test('test_measure_fps_reports_a_low_estimate_when_frames_stall', async () => {
+  let sent = 0;
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+    if (sent < 11) setTimeout(callback, 16, 16 * ++sent);
+    return 1;
+  });
+  vi.stubGlobal('cancelAnimationFrame', () => {});
+  const result = measureFps(1000);
+  await vi.advanceTimersByTimeAsync(2000);
+  // 10 frames after the first, over the 2 seconds waited.
+  await expect(result).resolves.toBe(5);
+});
+
 test('test_measure_fps_never_hangs_when_frames_stop', async () => {
   vi.stubGlobal('requestAnimationFrame', () => 1);
   vi.stubGlobal('cancelAnimationFrame', () => {});

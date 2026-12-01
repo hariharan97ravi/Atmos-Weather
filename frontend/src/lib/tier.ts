@@ -26,7 +26,7 @@ export function detectTier({ cores, memoryGb, reducedMotion, saveData, fps }: Ti
   return base === 'high' ? 'medium' : 'low';
 }
 
-/** Average frame rate, or undefined when it cannot be measured (hidden page, no frames). */
+/** Average frame rate (a low estimate if frames stall), or undefined when it cannot be measured (hidden page, no frames). */
 export function measureFps(durationMs = 1000): Promise<number | undefined> {
   if (typeof requestAnimationFrame !== 'function' || document.hidden) return Promise.resolve(undefined);
   return new Promise((resolve) => {
@@ -49,7 +49,12 @@ export function measureFps(durationMs = 1000): Promise<number | undefined> {
       if (elapsed >= durationMs && elapsed > 0) finish((frames * 1000) / elapsed);
       else frame = requestAnimationFrame(tick);
     };
-    const timeout = setTimeout(() => finish(), durationMs + FPS_GRACE_MS);
+    const waitMs = durationMs + FPS_GRACE_MS;
+    // Frames that started and then stalled on a visible page mean a slow device, not an unknown one.
+    const timeout = setTimeout(
+      () => finish(start === undefined || document.hidden ? undefined : (frames * 1000) / waitMs),
+      waitMs,
+    );
     document.addEventListener('visibilitychange', onVisibilityChange);
     frame = requestAnimationFrame(tick);
   });
