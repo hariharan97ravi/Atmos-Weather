@@ -1,1 +1,46 @@
 @import 'tailwindcss';
+
+/* Tailwind's breakpoints match layoutFor() in lib/layout.ts: tablet from 600px, desktop from 1024px. */
+@theme {
+  --breakpoint-sm: 37.5rem;
+  --breakpoint-lg: 64rem;
+}
+
+/* Surfaces that are not the sky (search sheet, settings) follow the system theme. */
+:root {
+  color-scheme: light dark;
+  --app-surface: #f3f6fb;
+  --app-raised: #ffffff;
+  --app-ink: #0c1830;
+  --app-ink-soft: #46546f;
+  --app-line: rgb(12 24 48 / 0.12);
+  --app-accent: #1765c4;
+  --app-accent-ink: #ffffff;
+  --app-danger: #b3261e;
+  --app-font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --app-surface: #0e1729;
+    --app-raised: #17233b;
+    --app-ink: #f2f6ff;
+    --app-ink-soft: #a9b6cf;
+    --app-line: rgb(235 242 255 / 0.14);
+    --app-accent: #79b8ff;
+    --app-accent-ink: #0a1426;
+    --app-danger: #ffb4ab;
+  }
+}
+
+body {
+  margin: 0;
+  font-family: var(--app-font);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}

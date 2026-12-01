@@ -1,0 +1,318 @@
+/*
+ * The home screen over the weather scene. Breakpoints match layoutFor() in lib/layout.ts:
+ * phone under 600px, tablet to 1023px, desktop from 1024px, and a split across a foldable's two screens.
+ */
+
+/* The sky's own backstop colour: overscroll and any gap never flash white, in either theme. */
+html {
+  background: #0b1424;
+  overscroll-behavior-y: none;
+}
+
+body {
+  /* Transparent, so the scene behind it (z-index -1) is not painted over. */
+  background: transparent;
+}
+
+/*
+ * Text drawn straight on the scene sits on this navy veil. On its own it keeps white text above 4.5:1
+ * over a pure white sky (a test works this out), so snow and fog days are covered.
+ */
+:root {
+  --atm-veil: 6 14 32;
+  --atm-veil-alpha: 0.6;
+  --atm-on-veil: #ffffff;
+  --atm-on-veil-soft: #dfe7f5;
+}
+
+.atm-home {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding:
+    calc(8px + env(safe-area-inset-top, 0px))
+    calc(16px + env(safe-area-inset-right, 0px))
+    calc(20px + env(safe-area-inset-bottom, 0px))
+    calc(16px + env(safe-area-inset-left, 0px));
+  color: var(--atm-on-veil);
+}
+
+.atm-pane {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.atm-pane-main { flex: 1; }
+
+/* Toolbar */
+.atm-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 52px;
+}
+
+.atm-toolbar-end {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.atm-chip,
+.atm-hero,
+.atm-footer {
+  background: rgb(var(--atm-veil) / var(--atm-veil-alpha));
+  color: var(--atm-on-veil);
+}
+
+.atm-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 16px 0 12px;
+  border: 1px solid rgb(255 255 255 / 0.18);
+  border-radius: 999px;
+  font: 600 0.9375rem/1 var(--app-font);
+  cursor: pointer;
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+
+.atm-chip.is-round { padding: 0; }
+
+.atm-chip-icon {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.atm-chip:hover { background: rgb(var(--atm-veil) / 0.75); }
+
+/* Hero: the one loud thing on the page is the temperature. */
+.atm-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 20px 20px 22px;
+  border-radius: 28px;
+  text-align: center;
+  -webkit-backdrop-filter: blur(16px) saturate(1.2);
+  backdrop-filter: blur(16px) saturate(1.2);
+}
+
+.atm-hero p { margin: 0; }
+
+.atm-hero-place {
+  margin: 0;
+  max-width: 100%;
+  font-size: 1.5rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.atm-hero-temp {
+  /* The degree sign hangs, so the digits stay centred. */
+  padding-left: 0.28em;
+  font-size: clamp(5.5rem, 26vw, 8.5rem);
+  font-weight: 200;
+  font-variant-numeric: lining-nums;
+  letter-spacing: -0.055em;
+  line-height: 0.95;
+}
+
+.atm-hero-condition {
+  font-size: 1.25rem;
+  font-weight: 500;
+}
+
+.atm-hero-range {
+  display: flex;
+  gap: 14px;
+  margin-top: 2px !important;
+  color: var(--atm-on-veil-soft);
+  font-size: 1.0625rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.atm-hero-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  column-gap: 6px;
+  margin-top: 10px !important;
+  color: var(--atm-on-veil-soft);
+  font-size: 0.875rem;
+}
+
+.atm-hero-note[data-old='true'] {
+  color: #ffe1a3;
+  font-weight: 600;
+}
+
+.atm-hero-message {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  max-width: 34ch;
+  margin-top: 10px !important;
+  color: var(--atm-on-veil-soft);
+  font-size: 1rem;
+  line-height: 1.45;
+}
+
+.atm-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.atm-hero-action {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #0c1830;
+  font: 600 0.9375rem/1 var(--app-font);
+  cursor: pointer;
+}
+
+.atm-hero-action.is-quiet {
+  border-color: rgb(255 255 255 / 0.6);
+  background: transparent;
+  color: var(--atm-on-veil);
+}
+
+.atm-link-button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* The kid and puppy get a row of their own, so they never cover text or a card. */
+.atm-companion-slot {
+  display: flex;
+  justify-content: center;
+}
+
+.atm-companion-slot:empty { display: none; }
+
+/* Footer: attribution next to the data. */
+.atm-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: 12px;
+  margin-top: auto;
+  padding: 4px 16px;
+  border-radius: 18px;
+  font-size: 0.875rem;
+}
+
+.atm-footer p { margin: 10px 0; }
+
+.atm-footer a {
+  color: inherit;
+  text-underline-offset: 3px;
+}
+
+/* The scene's "Allow motion" button sits in the toolbar, in the page flow, so it covers nothing. */
+.atm-toolbar .scene-motion-button {
+  position: static;
+}
+
+/* Tablet: one centred column, more cards to a row. */
+@media (min-width: 600px) {
+  .atm-home {
+    max-width: 880px;
+    padding-inline: calc(24px + env(safe-area-inset-left, 0px)) calc(24px + env(safe-area-inset-right, 0px));
+  }
+
+  .atm-hero { padding-block: 28px 30px; }
+}
+
+/* Desktop: the summary on the left, the cards on the right, centred within a maximum width. */
+@media (min-width: 1024px) {
+  .atm-home {
+    display: grid;
+    grid-template-columns: minmax(320px, 400px) minmax(0, 1fr);
+    align-items: start;
+    gap: 32px;
+    max-width: 1320px;
+    padding-inline: 32px;
+  }
+
+  .atm-pane-main {
+    min-height: calc(100dvh - 40px);
+    padding-top: 60px;
+  }
+
+  .atm-hero-temp { font-size: 9rem; }
+}
+
+@media (min-width: 1024px) and (min-height: 720px) {
+  .atm-pane-side {
+    position: sticky;
+    top: 0;
+  }
+}
+
+/*
+ * Foldables and dual screens: each pane is exactly one segment wide and the gap is the hinge,
+ * so no card ever crosses the fold. It follows folding and unfolding live.
+ */
+@media (horizontal-viewport-segments: 2) {
+  .atm-home {
+    display: grid;
+    grid-template-columns: env(viewport-segment-width 0 0) env(viewport-segment-width 1 0);
+    column-gap: calc(env(viewport-segment-left 1 0) - env(viewport-segment-right 0 0));
+    align-items: start;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .atm-pane {
+    padding:
+      calc(8px + env(safe-area-inset-top, 0px))
+      20px
+      calc(20px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .atm-pane-side {
+    position: sticky;
+    top: 0;
+  }
+
+  .atm-pane-main { padding-top: 60px; }
+}

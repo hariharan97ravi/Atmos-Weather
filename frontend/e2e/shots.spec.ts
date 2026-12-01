@@ -1,0 +1,146 @@
+/** Review screenshots, not assertions: `npx playwright test --project=shots`. */
+import { writeFile } from 'node:fs/promises';
+import { expect, test, type Browser, type Page } from '@playwright/test';
+import { forecast, mockServices, type MockOptions } from './mock';
+
+const OUT = '../.superpowers/sdd/atmos-prp/shots/task13';
+
+const VIEWPORTS = {
+  phone: { width: 390, height: 844 },
+  tablet: { width: 820, height: 1180 },
+  desktop: { width: 1440, height: 900 },
+};
+
+async function open(browser: Browser, size: { width: number; height: number }, scheme: 'light' | 'dark', mock: MockOptions) {
+  const context = await browser.newContext({
+    viewport: size,
+    colorScheme: scheme,
+    geolocation: { latitude: 48.8584, longitude: 2.2945 },
+    permissions: ['geolocation'],
+    locale: 'en-GB',
+    timezoneId: 'Europe/Paris',
+  });
+  await mockServices(context, mock);
+  return { context, page: await context.newPage() };
+}
+
+async function settle(page: Page) {
+  // Card and scene entrances finish within about a second and a half.
+  await page.waitForTimeout(1800);
+}
+
+for (const [name, size] of Object.entries(VIEWPORTS)) {
+  for (const scheme of ['light', 'dark'] as const) {
+    test(`home ${name} ${scheme}`, async ({ browser }) => {
+      const { context, page } = await open(browser, size, scheme, {});
+      await page.goto('/');
+      await expect(page.locator('.atm-hero-temp')).toHaveText('21°');
+      await settle(page);
+      await page.screenshot({ path: `${OUT}/home-${name}-${scheme}.png` });
+      await page.screenshot({ path: `${OUT}/home-${name}-${scheme}-full.png`, fullPage: true });
+      await context.close();
+    });
+  }
+}
+
+const STATES: [string, MockOptions][] = [
+  ['night', { weather: forecast({ isDay: false, temp: 9 }) }],
+  ['snow', { weather: forecast({ condition: 'snow', temp: -2 }) }],
+  ['fog', { weather: forecast({ condition: 'fog', temp: 6 }) }],
+  ['rain', { weather: forecast({ condition: 'rain', temp: 13 }) }],
+  ['stale', { weather: forecast({ age: 38, stale: true }) }],
+  ['old', { weather: forecast({ age: 27 * 60, stale: true }) }],
+  ['error', { weather: 'error' }],
+];
+
+for (const [state, mock] of STATES) {
+  test(`state ${state}`, async ({ browser }) => {
+    const { context, page } = await open(browser, VIEWPORTS.phone, 'light', mock);
+    await page.goto('/');
+    await expect(page.locator(state === 'error' ? '.atm-hero-action' : '.atm-hero-temp')).toBeVisible();
+    await settle(page);
+    await page.screenshot({ path: `${OUT}/state-${state}-phone.png` });
+    await context.close();
+  });
+}
+
+for (const scheme of ['light', 'dark'] as const) {
+  test(`search and settings ${scheme}`, async ({ browser }) => {
+    const { context, page } = await open(browser, VIEWPORTS.phone, scheme, {
+      places: [{ name: 'Lyon', admin: 'Auvergne-Rhône-Alpes', country: 'France', lat: 45.75, lon: 4.85 }],
+    });
+    await page.goto('/');
+    await expect(page.locator('.atm-hero-temp')).toBeVisible();
+    await page.getByRole('button', { name: 'Search places' }).click();
+    await page.getByLabel('Search for a city').fill('Lyon');
+    await expect(page.getByRole('button', { name: /^Lyon/ })).toBeVisible();
+    await page.screenshot({ path: `${OUT}/search-phone-${scheme}.png` });
+    await page.getByRole('button', { name: /^Lyon/ }).click();
+    await page.getByRole('button', { name: 'Search places' }).click();
+    await page.screenshot({ path: `${OUT}/search-saved-phone-${scheme}.png` });
+    await page.goto('/settings');
+    await page.screenshot({ path: `${OUT}/settings-phone-${scheme}.png`, fullPage: true });
+    await page.setViewportSize(VIEWPORTS.desktop);
+    await page.goto('/search');
+    await page.screenshot({ path: `${OUT}/search-desktop-${scheme}.png` });
+    await context.close();
+  });
+}
+
+test('foldable split', async ({ browser }) => {
+  const { context, page } = await open(browser, { width: 1114, height: 705 }, 'light', {});
+  const cdp = await context.newCDPSession(page);
+  await cdp.send('Emulation.setDeviceMetricsOverride', {
+    width: 1114,
+    height: 705,
+    deviceScaleFactor: 1,
+    mobile: false,
+    displayFeature: { orientation: 'vertical', offset: 540, maskLength: 34 },
+  });
+  await page.goto('/');
+  await expect(page.locator('.atm-home')).toHaveAttribute('data-layout', 'foldable-split');
+  await settle(page);
+  // Straight from the browser: page.screenshot() resets the emulated metrics, and with them the fold.
+  const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' });
+  await writeFile(`${OUT}/fold-split-light.png`, Uint8Array.from(atob(data), (c) => c.charCodeAt(0)));
+  await context.close();
+});
+
+test('no location', async ({ browser }) => {
+  const { context, page } = await open(browser, VIEWPORTS.phone, 'light', {});
+  await context.clearPermissions();
+  await page.addInitScript(() => {
+    navigator.geolocation.getCurrentPosition = (_ok, fail) =>
+      fail?.({ code: 1, message: 'denied', PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3 } as GeolocationPositionError);
+  });
+  await page.goto('/');
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.screenshot({ path: `${OUT}/denied-search-phone.png` });
+  await page.getByRole('button', { name: 'Close' }).click();
+  await page.screenshot({ path: `${OUT}/denied-home-phone.png` });
+  await context.close();
+});
+
+test('allow motion button on an iPhone-like phone', async ({ browser }) => {
+  const context = await browser.newContext({
+    viewport: VIEWPORTS.phone,
+    isMobile: true,
+    hasTouch: true,
+    geolocation: { latitude: 48.8584, longitude: 2.2945 },
+    permissions: ['geolocation'],
+  });
+  await mockServices(context, {});
+  const page = await context.newPage();
+  // iOS asks for motion permission from a tap; Chromium has no such call, so this stands in for it.
+  await page.addInitScript(() => {
+    Object.assign(DeviceOrientationEvent, { requestPermission: () => Promise.resolve('granted') });
+  });
+  await page.goto('/');
+  const button = page.getByRole('button', { name: 'Allow motion' });
+  await expect(button).toBeVisible();
+  await settle(page);
+  await page.screenshot({ path: `${OUT}/allow-motion-phone.png` });
+  await button.click();
+  await expect(button).toBeHidden();
+  await context.close();
+});

@@ -1,0 +1,117 @@
+/* Settings: a plain page in the system theme, on its own opaque surface. */
+.atm-settings {
+  box-sizing: border-box;
+  min-height: 100dvh;
+  padding:
+    calc(12px + env(safe-area-inset-top, 0px))
+    calc(16px + env(safe-area-inset-right, 0px))
+    calc(32px + env(safe-area-inset-bottom, 0px))
+    calc(16px + env(safe-area-inset-left, 0px));
+  background: var(--app-surface);
+  color: var(--app-ink);
+  font-family: var(--app-font);
+}
+
+.atm-settings-inner {
+  max-width: 640px;
+  margin: 0 auto;
+}
+
+.atm-settings-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 56px;
+  margin-bottom: 8px;
+}
+
+.atm-settings-head h1 {
+  margin: 0;
+  font-size: 1.75rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.atm-settings-head h1:focus { outline: none; }
+
+.atm-settings-done {
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  background: none;
+  color: var(--app-accent);
+  font: 600 1.0625rem/1 var(--app-font);
+  cursor: pointer;
+}
+
+.atm-choice {
+  margin: 0 0 24px;
+  padding: 0;
+  border: 0;
+}
+
+.atm-choice legend {
+  margin-bottom: 8px;
+  padding: 0 2px;
+  color: var(--app-ink-soft);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.atm-choice-options {
+  overflow: hidden;
+  border-radius: 16px;
+  background: var(--app-raised);
+  box-shadow: 0 0 0 1px var(--app-line);
+}
+
+.atm-choice-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 16px;
+  cursor: pointer;
+}
+
+.atm-choice-option + .atm-choice-option { border-top: 1px solid var(--app-line); }
+
+.atm-choice-option input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  flex: none;
+  accent-color: var(--app-accent);
+}
+
+.atm-choice-hint { color: var(--app-ink-soft); }
+
+.atm-settings-note {
+  margin: 8px 2px 0;
+  color: var(--app-ink-soft);
+  font-size: 0.875rem;
+}
+
+.atm-credits {
+  padding-top: 8px;
+  border-top: 1px solid var(--app-line);
+  line-height: 1.5;
+}
+
+.atm-credits h2 {
+  margin: 20px 0 6px;
+  font-size: 1.0625rem;
+  font-weight: 650;
+}
+
+.atm-credits p,
+.atm-credits ul {
+  margin: 0 0 10px;
+  color: var(--app-ink-soft);
+  font-size: 0.9375rem;
+}
+
+.atm-credits a {
+  color: var(--app-accent);
+  text-underline-offset: 3px;
+}

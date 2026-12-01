@@ -1,11 +1,18 @@
 import { expect, test } from 'vitest';
 
 // Everything shipped to the browser, as raw text. Tests are left out: they name the banned strings.
-const sources = import.meta.glob<string>(['../../**/*', '../../../index.html', '!**/__tests__/**', '!**/*.test.*'], {
-  query: '?raw',
-  import: 'default',
-  eager: true,
-});
+// public/ ships as is, and vite.config.ts writes the web manifest and the service worker.
+const sources = import.meta.glob<string>(
+  [
+    '../../**/*',
+    '../../../index.html',
+    '../../../vite.config.ts',
+    '../../../public/**/*.{svg,json,webmanifest,txt,js,html,xml}',
+    '!**/__tests__/**',
+    '!**/*.test.*',
+  ],
+  { query: '?raw', import: 'default', eager: true },
+);
 
 const ALLOWED_ENV = ['VITE_API_URL', 'VITE_SENTRY_DSN'];
 
@@ -41,6 +48,8 @@ test('test_frontend_sources_hold_no_upstream_hosts_or_secrets', () => {
   // Guards against a glob that silently matches nothing.
   expect(files.some((f) => f.endsWith('index.html'))).toBe(true);
   expect(files.some((f) => f.endsWith('main.tsx'))).toBe(true);
+  expect(files.some((f) => f.endsWith('vite.config.ts'))).toBe(true);
+  expect(files.some((f) => f.includes('/public/'))).toBe(true);
   expect(files.some((f) => f.includes('.test.'))).toBe(false);
   const found = Object.entries(sources).flatMap(([file, text]) => violations(text).map((v) => `${file}: ${v}`));
   expect(found).toEqual([]);

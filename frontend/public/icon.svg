@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Atmos app icon, original artwork. Everything sits inside the central circle that maskable icons keep. -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0d3a74"/>
+      <stop offset="0.6" stop-color="#2066ab"/>
+      <stop offset="1" stop-color="#5d9cc6"/>
+    </linearGradient>
+    <radialGradient id="sun">
+      <stop offset="0" stop-color="#fffbe8"/>
+      <stop offset="0.5" stop-color="#ffd56e"/>
+      <stop offset="1" stop-color="#ffb23a"/>
+    </radialGradient>
+    <radialGradient id="glow">
+      <stop offset="0" stop-color="#ffe9a8" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#ffe9a8" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#sky)"/>
+  <circle cx="308" cy="200" r="150" fill="url(#glow)"/>
+  <circle cx="308" cy="200" r="76" fill="url(#sun)"/>
+  <g fill="#ffffff">
+    <circle cx="208" cy="304" r="52"/>
+    <circle cx="276" cy="272" r="70"/>
+    <circle cx="344" cy="310" r="46"/>
+    <path d="M156 306h234v24a26 26 0 0 1-26 26H182a26 26 0 0 1-26-26z"/>
+  </g>
+</svg>

@@ -117,6 +117,16 @@ test('test_no_polling_while_hidden', async () => {
   expect(weatherMock).toHaveBeenCalledTimes(1);
 });
 
+test('test_poll_timer_does_not_load_while_hidden', async () => {
+  await mount();
+  // Hidden without the event arriving first (it can land after the timer on a busy page).
+  setHidden(true);
+  await advance(600_000);
+  expect(weatherMock).toHaveBeenCalledTimes(1);
+  await show(true);
+  expect(weatherMock).toHaveBeenCalledTimes(2);
+});
+
 test('test_mounted_hidden_waits_until_visible', async () => {
   setHidden(true);
   const { result } = await mount();

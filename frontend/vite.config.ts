@@ -1,6 +1,9 @@
 import tailwindcss from '@tailwindcss/vite';
+import { VitePWA } from 'vite-plugin-pwa';
 import { defineConfig } from 'vitest/config';
 import { isApiUrl } from './src/lib/apiUrl.ts';
+
+const SKY = '#0b1424';
 
 export default defineConfig({
   plugins: [
@@ -18,6 +21,38 @@ export default defineConfig({
         }
       },
     },
+    VitePWA({
+      // A new version takes over on the next load, so nobody is left on an old build.
+      registerType: 'autoUpdate',
+      injectRegister: 'script-defer',
+      // The glob below already precaches every icon.
+      includeManifestIcons: false,
+      manifest: {
+        name: 'Atmos',
+        short_name: 'Atmos',
+        description: 'Live weather with animated skies.',
+        start_url: '/',
+        scope: '/',
+        display: 'standalone',
+        orientation: 'any',
+        background_color: SKY,
+        theme_color: SKY,
+        icons: [
+          { src: 'icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: 'icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        ],
+      },
+      workbox: {
+        // The app shell only. The animation player downloads on demand and is never precached.
+        globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}'],
+        globIgnores: ['**/lottie*.js'],
+        navigateFallback: 'index.html',
+        cleanupOutdatedCaches: true,
+        // No runtimeCaching on purpose: API and BigDataCloud answers are never stored by the service worker.
+        // The offline forecast comes from the app's own cache, which holds rounded coordinates only.
+      },
+    }),
   ],
   build: {
     rolldownOptions: {
@@ -28,6 +63,11 @@ export default defineConfig({
       },
     },
   },
-  // css: tests read stylesheets as text, and without this they arrive empty.
-  test: { environment: 'jsdom', css: true },
+  test: {
+    environment: 'jsdom',
+    // css: tests read stylesheets as text, and without this they arrive empty.
+    css: true,
+    // Playwright owns e2e/.
+    include: ['src/**/*.test.{ts,tsx}'],
+  },
 });

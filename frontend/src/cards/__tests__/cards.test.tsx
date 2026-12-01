@@ -346,6 +346,32 @@ test('test_hourly_shows_24_hours_starting_now_in_a_keyboard_scrollable_region', 
   expect(region.tabIndex).toBe(0);
 });
 
+test('test_rain_chance_has_a_screen_reader_label', () => {
+  const { container } = render(
+    <>
+      <HourlyForecast tier="low" hours={[hour(0)]} timeZone="UTC" now={NOW} />
+      <DailyForecast tier="low" days={[day(0, { precip_probability: 60 })]} timeZone="UTC" now={NOW} units="metric" />
+    </>,
+  );
+  const items = container.querySelectorAll('li');
+  expect(items[0]!.textContent).toContain('Chance of rain 40%');
+  expect(items[1]!.textContent).toContain('Chance of rain 60%');
+  expect(container.querySelectorAll('.sr-only')).not.toHaveLength(0);
+});
+
+test('test_now_label_only_for_an_hour_that_has_started', () => {
+  const label = (hours: HourPoint[]) => {
+    const { container, unmount } = render(<HourlyForecast tier="low" hours={hours} timeZone="UTC" now={NOW} />);
+    const text = container.querySelector('li span')!.textContent;
+    unmount();
+    return text;
+  };
+  expect(label([hour(0)])).toBe('Now');
+  // The first hour is still ahead, so it shows its time.
+  expect(label([hour(1)])).toBe(formatHour(hour(1).time, 'UTC'));
+  expect(label([hour(0, { time: 'soon' })])).toBe('—');
+});
+
 test('test_forecasts_survive_bad_cached_data', () => {
   const junkHour = { time: 7, temp: 'x', condition: 'volcano', is_day: null, precip_probability: NaN } as unknown as HourPoint;
   const junkDay = { date: null, temp_max: undefined, temp_min: NaN, condition: 5 } as unknown as DayPoint;

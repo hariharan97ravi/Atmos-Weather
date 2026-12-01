@@ -48,8 +48,40 @@ export function savePlaces(p: Place[]): void {
   }
 }
 
+/** The grid cell a place falls in; two places in one cell get the same forecast. */
+export const cellOf = ({ lat, lon }: Pick<Place, 'lat' | 'lon'>) => `${roundCoord(lat)},${roundCoord(lon)}`;
+
 /** Saves a chosen place as the most recent one, replacing any other entry for the same grid cell. */
 export function rememberPlace(place: Place): void {
-  const cell = ({ lat, lon }: Place) => `${roundCoord(lat)},${roundCoord(lon)}`;
-  savePlaces([place, ...loadPlaces().filter((saved) => cell(saved) !== cell(place))]);
+  savePlaces([place, ...loadPlaces().filter((saved) => cellOf(saved) !== cellOf(place))]);
+}
+
+export function forgetPlace(place: Place): void {
+  savePlaces(loadPlaces().filter((saved) => cellOf(saved) !== cellOf(place)));
+}
+
+/** The place on screen last time. `device` means it came from the device location and should follow it. */
+export interface LastPlace {
+  place: Place;
+  device: boolean;
+}
+
+const LAST_KEY = 'atmos.last';
+
+export function loadLastPlace(): LastPlace | null {
+  try {
+    const stored = JSON.parse(window.localStorage.getItem(LAST_KEY) ?? 'null') as { place?: unknown; device?: unknown } | null;
+    const place = toPlace(stored?.place);
+    return place ? { place, device: stored?.device === true } : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveLastPlace({ place, device }: LastPlace): void {
+  try {
+    window.localStorage.setItem(LAST_KEY, JSON.stringify({ place: toPlace(place), device }));
+  } catch {
+    // Storage blocked or full: the next start asks for a place again.
+  }
 }

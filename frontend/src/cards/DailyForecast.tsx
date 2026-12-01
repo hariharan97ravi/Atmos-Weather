@@ -55,7 +55,10 @@ export function DailyForecast({ days, timeZone, now, units, tier }: DailyForecas
                 <span className="flex flex-col items-center">
                   <ConditionIcon condition={day.condition} />
                   {(num(day.precip_probability) ?? 0) >= 10 && (
-                    <span className="atm-chance">{rounded(day.precip_probability, '%')}</span>
+                    <span className="atm-chance">
+                      <span className="sr-only">Chance of rain </span>
+                      {rounded(day.precip_probability, '%')}
+                    </span>
                   )}
                 </span>
                 <span className="atm-soft text-right tabular-nums">

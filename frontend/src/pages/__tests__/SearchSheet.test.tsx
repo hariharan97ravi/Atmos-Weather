@@ -31,6 +31,60 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+test('test_busy_wording_never_says_zero_or_huge_seconds', async () => {
+  mount();
+  const cases: [number | null, string][] = [
+    [null, 'Search is busy. Try again shortly.'],
+    [0, 'Search is busy. Try again shortly.'],
+    [0.4, 'Search is busy. Try again shortly.'],
+    [1, 'Search is busy. Try again in 1 second.'],
+    [42.2, 'Search is busy. Try again in 43 seconds.'],
+    [90, 'Search is busy. Try again in 2 minutes.'],
+    [86_400, 'Search is busy. Try again later.'],
+  ];
+  for (const [i, [retryAfter, message]] of cases.entries()) {
+    searchMock.mockRejectedValueOnce(new ApiError(429, retryAfter));
+    type(`query ${i}`);
+    await advance(300);
+    expect(status()).toBe(message);
+  }
+});
+
+test('test_duplicate_results_get_unique_keys', async () => {
+  const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+  searchMock.mockResolvedValue([paris, paris]);
+  mount();
+  type('Paris');
+  await advance(300);
+  expect(screen.getAllByRole('button', { name: /Paris/ })).toHaveLength(2);
+  expect(errors.mock.calls.flat().join(' ')).not.toMatch(/same key/);
+});
+
+test('test_saved_places_and_location_shown_before_typing', () => {
+  const onRemove = vi.fn();
+  const onUseLocation = vi.fn();
+  render(
+    <SearchSheet
+      onSelect={onSelect}
+      onClose={onClose}
+      saved={[{ name: 'Lyon', admin: null, country: 'France', lat: 45.8, lon: 4.8 }]}
+      onRemove={onRemove}
+      onUseLocation={onUseLocation}
+      locationMessage="Location is off for this site."
+    />,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Use my location' }));
+  expect(onUseLocation).toHaveBeenCalled();
+  expect(screen.getByText('Location is off for this site.')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Remove Lyon' }));
+  expect(onRemove).toHaveBeenCalledWith(expect.objectContaining({ name: 'Lyon' }));
+  fireEvent.click(screen.getByRole('button', { name: /^Lyon/ }));
+  expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ name: 'Lyon' }));
+  // Typing replaces the saved list with results.
+  type('Pa');
+  expect(screen.queryByRole('list', { name: 'Saved places' })).toBeNull();
+});
+
 test('test_search_debounces_300ms', async () => {
   mount();
   type('Pa');

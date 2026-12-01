@@ -38,10 +38,17 @@ export function HourlyForecast({ hours, timeZone, now, tier }: HourlyForecastPro
                 // relative keeps the hidden text inside the scrolling strip, or it widens the page.
                 className="relative flex min-w-14 flex-col items-center gap-1.5 py-1"
               >
-                <span className="atm-note whitespace-nowrap">{i === 0 ? 'Now' : formatHour(hour.time, timeZone)}</span>
+                <span className="atm-note whitespace-nowrap">
+                  {i === 0 && parseTime(hour.time).getTime() <= now ? 'Now' : formatHour(hour.time, timeZone)}
+                </span>
                 <ConditionIcon condition={hour.condition} night={hour.is_day === false} />
                 <span className="atm-chance">
-                  {(num(hour.precip_probability) ?? 0) >= 10 ? rounded(hour.precip_probability, '%') : ''}
+                  {(num(hour.precip_probability) ?? 0) >= 10 && (
+                    <>
+                      <span className="sr-only">Chance of rain </span>
+                      {rounded(hour.precip_probability, '%')}
+                    </>
+                  )}
                 </span>
                 <span className="atm-temp">{rounded(hour.temp, '°')}</span>
               </Settle>

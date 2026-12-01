@@ -117,7 +117,10 @@ export function useWeather(place: Place | null, units: UnitSystem = defaultUnits
 
     const schedule = (ms: number) => {
       clearTimeout(timer);
-      if (!document.hidden) timer = setTimeout(() => void load(), ms);
+      // Checked again when it fires: the page can be hidden before its visibilitychange event arrives.
+      if (!document.hidden) timer = setTimeout(() => {
+          if (!document.hidden) void load();
+        }, ms);
     };
 
     const loadAirQuality = async () => {

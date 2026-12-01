@@ -1,0 +1,107 @@
+import { expect, test } from 'vitest';
+import type { CurrentWeather, DayPoint, HourPoint, WeatherResponse } from '../../lib/api';
+import { isDayNow, moodInput, precipChance, todayOf, updatedNote } from '../homeModel';
+import css from '../home.css?raw';
+
+const MIN = 60_000;
+const HOUR = 60 * MIN;
+const NOW = Date.parse('2026-06-01T20:30:00Z');
+
+const current = (over: Partial<CurrentWeather> = {}): CurrentWeather => ({
+  temp: 20, feels_like: 19, condition: 'clear', is_day: true, humidity: 50, dew_point: 9, wind_speed: 10,
+  wind_gust: 15, wind_dir: 90, pressure: 1010, visibility: 10000, uv_index: 2, precip: 0, ...over,
+});
+const day = (date: string, over: Partial<DayPoint> = {}): DayPoint => ({
+  date, temp_max: 25, temp_min: 15, condition: 'clear', precip_probability: 10, precip_sum: 0, uv_index_max: 5,
+  sunrise: `${date}T05:00:00Z`, sunset: `${date}T19:00:00Z`, ...over,
+});
+const hour = (time: string, chance: number | null): HourPoint => ({
+  time, temp: 20, condition: 'clear', is_day: true, precip_probability: chance,
+});
+const forecast = (timezone: string, over: Partial<WeatherResponse> = {}): WeatherResponse => ({
+  current: current(),
+  hourly: [],
+  daily: [day('2026-05-31'), day('2026-06-01', { precip_probability: 30 }), day('2026-06-02', { precip_probability: 70 })],
+  // Top-level times from a stale cache may be from yesterday: never used for today.
+  sunrise: '2026-05-31T05:00:00Z',
+  sunset: '2026-05-31T19:00:00Z',
+  timezone,
+  fetched_at: '2026-06-01T20:00:00Z',
+  stale: false,
+  ...over,
+});
+
+test('test_today_and_rain_chance_use_location_timezone', () => {
+  // 20:30 UTC is still 1 June in London and already 2 June in Tokyo.
+  expect(todayOf(forecast('Europe/London'), NOW)?.date).toBe('2026-06-01');
+  expect(todayOf(forecast('Asia/Tokyo'), NOW)?.date).toBe('2026-06-02');
+  expect(todayOf(forecast('Bad/Zone'), NOW)).toBeNull();
+  expect(todayOf(forecast('UTC', { daily: [] }), NOW)).toBeNull();
+
+  // Without an hour that covers now, today's chance is used.
+  expect(precipChance(forecast('Europe/London'), NOW)).toBe(30);
+  expect(precipChance(forecast('Asia/Tokyo'), NOW)).toBe(70);
+  // The hour that contains now wins over the day.
+  const hourly = [hour('2026-06-01T19:00:00Z', 5), hour('2026-06-01T20:00:00Z', 55), hour('2026-06-01T21:00:00Z', 90)];
+  expect(precipChance(forecast('Europe/London', { hourly }), NOW)).toBe(55);
+  // A current hour without a value falls back to the day.
+  expect(precipChance(forecast('Europe/London', { hourly: [hour('2026-06-01T20:00:00Z', null)] }), NOW)).toBe(30);
+  expect(precipChance(forecast('Bad/Zone'), NOW)).toBeNull();
+});
+
+test('test_is_day_handles_null_from_the_location_sun_times', () => {
+  const today = day('2026-06-01');
+  expect(isDayNow(current({ is_day: false }), today, Date.parse('2026-06-01T12:00:00Z'))).toBe(false);
+  expect(isDayNow(current({ is_day: null }), today, Date.parse('2026-06-01T12:00:00Z'))).toBe(true);
+  expect(isDayNow(current({ is_day: null }), today, Date.parse('2026-06-01T22:00:00Z'))).toBe(false);
+  expect(isDayNow(current({ is_day: null }), null, NOW)).toBe(true);
+  expect(isDayNow(current({ is_day: null }), day('2026-06-01', { sunrise: 'soon' }), NOW)).toBe(true);
+});
+
+test('test_mood_gets_celsius_and_kmh_from_imperial', () => {
+  expect(moodInput(current({ temp: 20, wind_speed: 10 }), 'metric')).toEqual({ tempC: 20, windKmh: 10 });
+  const imperial = moodInput(current({ temp: 104, wind_speed: 25 }), 'imperial');
+  expect(imperial.tempC).toBeCloseTo(40);
+  expect(imperial.windKmh).toBeCloseTo(40.2336);
+  expect(moodInput(current({ temp: null, wind_speed: null }), 'imperial')).toEqual({ tempC: null, windKmh: null });
+});
+
+test('test_stale_note_wording', () => {
+  const at = (ago: number) => new Date(NOW - ago).toISOString();
+  expect(updatedNote(at(20 * 1000), NOW)).toEqual({ text: 'Updated just now', old: false });
+  expect(updatedNote(at(MIN), NOW)).toEqual({ text: 'Updated 1 min ago', old: false });
+  expect(updatedNote(at(42 * MIN), NOW)).toEqual({ text: 'Updated 42 min ago', old: false });
+  expect(updatedNote(at(HOUR), NOW)).toEqual({ text: 'Updated 1 hour ago', old: false });
+  expect(updatedNote(at(5 * HOUR + 50 * MIN), NOW)).toEqual({ text: 'Updated 5 hours ago', old: false });
+  // Older than a day is clearly marked as old.
+  expect(updatedNote(at(25 * HOUR), NOW)).toEqual({ text: 'Old forecast from 1 day ago. It may be out of date.', old: true });
+  expect(updatedNote(at(3 * 24 * HOUR), NOW)).toEqual({ text: 'Old forecast from 3 days ago. It may be out of date.', old: true });
+  // A clock running behind the server is not "in the future".
+  expect(updatedNote(at(-5 * MIN), NOW).text).toBe('Updated just now');
+  for (const bad of ['', 'yesterday', '2026-06-01T20:00:00', null as unknown as string]) {
+    const note = updatedNote(bad, NOW);
+    expect(note.text).not.toMatch(/NaN|undefined|null/);
+    expect(note).toEqual({ text: 'Showing a saved forecast. It may be out of date.', old: true });
+  }
+  expect(updatedNote(at(MIN), NaN).text).not.toMatch(/NaN/);
+});
+
+test('test_text_on_the_scene_has_an_aa_backing', () => {
+  // The backing alone must hold white text at 4.5:1 over the brightest sky (white), so snow and fog days pass.
+  const luminance = (rgb: number[]) => {
+    const [r, g, b] = rgb.map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+  };
+  const veil = css.match(/--atm-veil: (\d+) (\d+) (\d+);/);
+  const alpha = Number(css.match(/--atm-veil-alpha: ([\d.]+);/)?.[1]);
+  expect(veil).not.toBeNull();
+  const tint = veil!.slice(1, 4).map(Number);
+  const surface = tint.map((v) => v * alpha + 255 * (1 - alpha));
+  expect((1.05) / (luminance(surface) + 0.05)).toBeGreaterThanOrEqual(4.5);
+  // Every piece of text drawn on the scene uses it.
+  for (const selector of ['.atm-hero', '.atm-chip', '.atm-footer']) {
+    expect(css).toMatch(new RegExp(`${selector.replace('.', '\\.')}[^{]*\\{[^}]*rgb\\(var\\(--atm-veil\\) / var\\(--atm-veil-alpha\\)\\)`));
+  }
+  // The page behind the scene is never white, overscroll included.
+  expect(css).toMatch(/html \{[^}]*background(-color)?: #0b1424/);
+});
