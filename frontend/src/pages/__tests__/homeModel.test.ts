@@ -97,7 +97,17 @@ test('test_text_on_the_scene_has_an_aa_backing', () => {
   expect(veil).not.toBeNull();
   const tint = veil!.slice(1, 4).map(Number);
   const surface = tint.map((v) => v * alpha + 255 * (1 - alpha));
-  expect((1.05) / (luminance(surface) + 0.05)).toBeGreaterThanOrEqual(4.5);
+  const hex = (value: string) => [1, 3, 5].map((i) => parseInt(value.slice(i, i + 2), 16));
+  // Every text colour used on the veil is a --atm-on-veil token, and each one passes.
+  const inks = [...css.matchAll(/--atm-on-veil[\w-]*: (#[0-9a-f]{6});/gi)].map((m) => m[1]!);
+  expect(inks.length).toBeGreaterThanOrEqual(3);
+  for (const ink of inks) {
+    expect((luminance(hex(ink)) + 0.05) / (luminance(surface) + 0.05), ink).toBeGreaterThanOrEqual(4.5);
+  }
+  // No other colour is written straight into the rules for text on the veil.
+  const veilRules = [...css.matchAll(/\.atm-(hero|footer|chip)[^{]*\{([^}]*)\}/g)].map((m) => m[2]!);
+  for (const rule of veilRules) expect(rule).not.toMatch(/(^|[^-])color:\s*#/);
+  expect(css).toMatch(/\.atm-hero-note\[data-old='true'\] \{[^}]*color: var\(--atm-on-veil-warn\)/);
   // Every piece of text drawn on the scene uses it.
   for (const selector of ['.atm-hero', '.atm-chip', '.atm-footer']) {
     expect(css).toMatch(new RegExp(`${selector.replace('.', '\\.')}[^{]*\\{[^}]*rgb\\(var\\(--atm-veil\\) / var\\(--atm-veil-alpha\\)\\)`));

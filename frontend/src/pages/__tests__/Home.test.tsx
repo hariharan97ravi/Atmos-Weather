@@ -102,7 +102,7 @@ test('test_first_open_uses_device_location_and_names_it', async () => {
   await waitFor(() => expect(place()).toBe('Paris'));
   // Only the device's own location goes to the reverse geocoder; our API gets the rounded cell.
   expect(reverseMock).toHaveBeenCalledWith(EIFFEL);
-  expect(weatherMock).toHaveBeenCalledWith(48.9, 2.3, 'metric', expect.any(AbortSignal));
+  await waitFor(() => expect(weatherMock).toHaveBeenCalledWith(48.9, 2.3, 'metric', expect.any(AbortSignal)));
   await screen.findByText('21°');
   expect(within(hero()).getByText('Clear')).toBeTruthy();
   expect(window.localStorage.getItem('atmos.last')).not.toMatch(/48\.85|2\.29/);
@@ -121,6 +121,8 @@ test('test_location_denied_opens_search_and_app_stays_usable', async () => {
   geoMock.mockResolvedValue({ error: 'denied' });
   render(<Home />);
   await waitFor(() => expect(window.location.pathname).toBe('/search'));
+  // The address changes before React renders the sheet.
+  await screen.findByRole('dialog', { name: 'Search places' });
   const sheet = screen.getByRole('dialog', { name: 'Search places' });
   expect(within(sheet).getByText(/Location is off/)).toBeTruthy();
   expect(within(sheet).getByRole('button', { name: 'Use my location' })).toBeTruthy();
@@ -138,6 +140,8 @@ test('test_retry_use_my_location_from_search', async () => {
   geoMock.mockResolvedValueOnce({ error: 'timeout' });
   render(<Home />);
   await waitFor(() => expect(window.location.pathname).toBe('/search'));
+  // The address changes before React renders the sheet.
+  await screen.findByRole('dialog', { name: 'Search places' });
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Use my location' }));
   await waitFor(() => expect(window.location.pathname).toBe('/'));
   await waitFor(() => expect(place()).toBe('Paris'));
@@ -168,7 +172,7 @@ test('test_remembered_device_place_moves_with_the_device', async () => {
   reverseMock.mockResolvedValue('London');
   render(<Home />);
   await waitFor(() => expect(place()).toBe('London'));
-  expect(weatherMock).toHaveBeenLastCalledWith(51.5, -0.1, 'metric', expect.any(AbortSignal));
+  await waitFor(() => expect(weatherMock).toHaveBeenLastCalledWith(51.5, -0.1, 'metric', expect.any(AbortSignal)));
 });
 
 test('test_searched_place_does_not_ask_for_location', async () => {
@@ -212,6 +216,45 @@ test('test_settings_persist_and_back_button_returns_home', async () => {
   });
   await waitFor(() => expect(window.location.pathname).toBe('/'));
   expect(place()).toBe('Lyon');
+  // Keyboard and screen reader users land back where they left.
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Settings' }));
+});
+
+test('test_late_location_does_not_override_a_chosen_city', async () => {
+  const location = pending<Coords | GeoError>();
+  geoMock.mockReturnValue(location.promise);
+  render(<Home />);
+  fireEvent.click(screen.getByRole('button', { name: 'Search places' }));
+  fireEvent.change(screen.getByLabelText('Search for a city'), { target: { value: 'Lyon' } });
+  fireEvent.click(await screen.findByRole('button', { name: /^Lyon/ }));
+  await waitFor(() => expect(place()).toBe('Lyon'));
+  await act(async () => location.resolve(EIFFEL));
+  await act(async () => new Promise((done) => setTimeout(done, 20)));
+  expect(place()).toBe('Lyon');
+  expect(reverseMock).not.toHaveBeenCalled();
+  expect(JSON.parse(window.localStorage.getItem('atmos.last')!)).toMatchObject({ place: { name: 'Lyon' }, device: false });
+});
+
+test('test_choosing_a_place_clears_the_location_message', async () => {
+  geoMock.mockResolvedValue({ error: 'denied' });
+  render(<Home />);
+  await waitFor(() => expect(window.location.pathname).toBe('/search'));
+  // The address changes before React renders the sheet.
+  await screen.findByRole('dialog', { name: 'Search places' });
+  expect(within(screen.getByRole('dialog')).getByText(/Location is off/)).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('Search for a city'), { target: { value: 'Lyon' } });
+  fireEvent.click(await screen.findByRole('button', { name: /^Lyon/ }));
+  await waitFor(() => expect(place()).toBe('Lyon'));
+  fireEvent.click(screen.getByRole('button', { name: 'Search places' }));
+  expect(screen.queryByText(/Location is off/)).toBeNull();
+});
+
+test('test_scene_is_outside_both_panes', async () => {
+  // A sticky pane is a stacking context: a fixed scene inside it would paint over the other pane.
+  remember(LYON, false);
+  render(<Home />);
+  await screen.findByText('21°');
+  expect(screen.getByTestId('scene').closest('.atm-pane')).toBeNull();
 });
 
 test('test_unknown_path_shows_home', () => {

@@ -15,14 +15,15 @@ body {
 }
 
 /*
- * Text drawn straight on the scene sits on this navy veil. On its own it keeps white text above 4.5:1
- * over a pure white sky (a test works this out), so snow and fog days are covered.
+ * Text drawn straight on the scene sits on this navy veil. On its own it keeps every --atm-on-veil colour
+ * above 4.5:1 over a pure white sky (a test works this out), so snow and fog days are covered.
  */
 :root {
   --atm-veil: 6 14 32;
-  --atm-veil-alpha: 0.6;
+  --atm-veil-alpha: 0.66;
   --atm-on-veil: #ffffff;
   --atm-on-veil-soft: #dfe7f5;
+  --atm-on-veil-warn: #ffe1a3;
 }
 
 .atm-home {
@@ -163,7 +164,7 @@ body {
 }
 
 .atm-hero-note[data-old='true'] {
-  color: #ffe1a3;
+  color: var(--atm-on-veil-warn);
   font-weight: 600;
 }
 
@@ -192,7 +193,7 @@ body {
   border: 1px solid transparent;
   border-radius: 999px;
   background: #ffffff;
-  color: #0c1830;
+  color: rgb(var(--atm-veil));
   font: 600 0.9375rem/1 var(--app-font);
   cursor: pointer;
 }
@@ -247,9 +248,8 @@ body {
 }
 
 /* The scene's "Allow motion" button sits in the toolbar, in the page flow, so it covers nothing. */
-.atm-toolbar .scene-motion-button {
-  position: static;
-}
+.atm-motion-slot { display: contents; }
+.atm-motion-slot .scene-motion-button { position: static; }
 
 /* Tablet: one centred column, more cards to a row. */
 @media (min-width: 600px) {

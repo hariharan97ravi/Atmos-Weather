@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type CDPSession, type Page } from '@playwright/test';
 import { forecast, mockServices } from './mock';
 
 const SIZES = [
@@ -92,11 +92,8 @@ test('offline_shows_last_forecast', async ({ page, context }) => {
   }
   expect(calls.reverse[0]?.searchParams.get('latitude')).toBe('48.8584');
 
-  // Wait until the service worker controls the page, so the shell is cached.
-  await page.waitForFunction(async () => {
-    await navigator.serviceWorker.ready;
-    return navigator.serviceWorker.controller !== null;
-  });
+  // The new service worker claims this page straight away (clientsClaim), so the shell is cached and in use.
+  await page.waitForFunction(() => navigator.serviceWorker.controller !== null, undefined, { timeout: 10_000 });
 
   await context.setOffline(true);
   // Routes still answer while offline, so the mocks are replaced with failures too.
@@ -116,6 +113,11 @@ test('service_worker_precaches_the_shell_but_no_api_or_animation_player', async 
   expect(sw).not.toMatch(/bigdatacloud|api\.example\.com|api\/v1/i);
   // Exactly one route: the navigation fallback. Nothing is cached at runtime.
   expect(sw.match(/registerRoute\(/g)).toHaveLength(1);
+  // Server paths are never answered with the app shell.
+  for (const path of ['api', 'docs', 'openapi', 'health', 'ready']) expect(sw, path).toContain(`/^\\/${path}`);
+  // A new version takes over at once (autoUpdate), rather than waiting for every tab to close.
+  expect(sw).toContain('skipWaiting()');
+  expect(sw).toContain('clientsClaim()');
 
   const manifest = (await (await request.get('/manifest.webmanifest')).json()) as {
     name: string;
@@ -160,3 +162,75 @@ test('back_button_and_unknown_paths', async ({ page, context }) => {
   await expect(page).toHaveURL(/\/$/);
   await expect(temperature(page)).toBeVisible();
 });
+
+/**
+ * Share of an element's box that shows its own (forced magenta) background on screen. A pixel test, because the scene
+ * takes no pointer events and so elementFromPoint cannot tell whether it is painted on top.
+ */
+async function paintedShare(page: Page, cdp: CDPSession, selector: string): Promise<number> {
+  const target = page.locator(selector).first();
+  await target.scrollIntoViewIfNeeded();
+  await page.addStyleTag({
+    content: `${selector} { background: #ff00ff !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }`,
+  });
+  const rect = await target.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const top = Math.max(0, r.top);
+    const left = Math.max(0, r.left);
+    return { left, top, width: Math.min(innerWidth, r.right) - left, height: Math.min(innerHeight, r.bottom) - top };
+  });
+  // Straight from the browser, which keeps any emulated fold (page.screenshot resets it).
+  const { data } = (await cdp.send('Page.captureScreenshot', { format: 'png' })) as { data: string };
+  return page.evaluate(
+    async ({ data, rect }) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${data}`;
+      await image.decode();
+      const scale = image.width / innerWidth;
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context = canvas.getContext('2d')!;
+      context.drawImage(image, 0, 0);
+      const box = [rect.left, rect.top, rect.width, rect.height].map((v) => Math.max(1, Math.round(v * scale)));
+      const pixels = context.getImageData(box[0]!, box[1]!, box[2]!, box[3]!).data;
+      let magenta = 0;
+      for (let i = 0; i < pixels.length; i += 4) {
+        if (pixels[i]! > 220 && pixels[i + 1]! < 50 && pixels[i + 2]! > 220) magenta++;
+      }
+      return magenta / (pixels.length / 4);
+    },
+    { data, rect },
+  );
+}
+
+const PAINT_CASES = [
+  { name: 'desktop 1440, reduced motion', fold: false, reducedMotion: 'reduce' as const },
+  { name: 'desktop 1440, full motion', fold: false, reducedMotion: 'no-preference' as const },
+  { name: 'fold split, reduced motion', fold: true, reducedMotion: 'reduce' as const },
+];
+
+for (const paint of PAINT_CASES) {
+  test(`scene_never_paints_over_cards_or_attribution (${paint.name})`, async ({ page, context }) => {
+    await mockServices(context);
+    await page.emulateMedia({ reducedMotion: paint.reducedMotion });
+    const cdp = await context.newCDPSession(page);
+    if (paint.fold) {
+      await cdp.send('Emulation.setDeviceMetricsOverride', {
+        width: 1114,
+        height: 705,
+        deviceScaleFactor: 1,
+        mobile: false,
+        displayFeature: { orientation: 'vertical', offset: 540, maskLength: 34 },
+      });
+    } else {
+      await page.setViewportSize({ width: 1440, height: 900 });
+    }
+    await page.goto('/');
+    await expect(temperature(page)).toHaveText('21°');
+    if (paint.fold) await expect(page.locator('.atm-home')).toHaveAttribute('data-layout', 'foldable-split');
+    for (const selector of ['.atm-footer', '.atm-card:nth-of-type(3)', '.atm-hero']) {
+      expect(await paintedShare(page, cdp, selector), `${selector} at ${paint.name}`).toBeGreaterThan(0.5);
+    }
+  });
+}

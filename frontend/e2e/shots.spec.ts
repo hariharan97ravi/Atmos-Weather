@@ -144,3 +144,28 @@ test('allow motion button on an iPhone-like phone', async ({ browser }) => {
   await expect(button).toBeHidden();
   await context.close();
 });
+
+test('desktop and fold with reduced motion', async ({ browser }) => {
+  const { context, page } = await open(browser, VIEWPORTS.desktop, 'light', {});
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  await expect(page.locator('.atm-hero-temp')).toHaveText('21°');
+  await settle(page);
+  await page.screenshot({ path: `${OUT}/home-desktop-reduced-motion.png` });
+  await page.locator('.atm-footer').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: `${OUT}/home-desktop-reduced-motion-footer.png` });
+  const cdp = await context.newCDPSession(page);
+  await cdp.send('Emulation.setDeviceMetricsOverride', {
+    width: 1114,
+    height: 705,
+    deviceScaleFactor: 1,
+    mobile: false,
+    displayFeature: { orientation: 'vertical', offset: 540, maskLength: 34 },
+  });
+  await expect(page.locator('.atm-home')).toHaveAttribute('data-layout', 'foldable-split');
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await settle(page);
+  const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' });
+  await writeFile(`${OUT}/fold-split-reduced-motion.png`, Uint8Array.from(atob(data), (c) => c.charCodeAt(0)));
+  await context.close();
+});

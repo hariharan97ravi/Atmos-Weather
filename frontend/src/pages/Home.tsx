@@ -268,6 +268,7 @@ export function Home() {
   const select = (chosen: Place) => {
     attempt.current++;
     setLocating(false);
+    setLocateError(null);
     rememberPlace(chosen);
     setSaved(loadPlaces());
     setLast({ place: chosen, device: false });
@@ -286,6 +287,16 @@ export function Home() {
   };
 
   const locationMessage = locateError ? LOCATION_MESSAGES[locateError] : null;
+
+  // Leaving settings puts focus back on the button that opens it.
+  const settingsButton = useRef<HTMLButtonElement>(null);
+  const previousRoute = useRef(route);
+  useEffect(() => {
+    if (previousRoute.current === '/settings' && route === '/') settingsButton.current?.focus();
+    previousRoute.current = route;
+  }, [route]);
+
+  const [motionSlot, setMotionSlot] = useState<HTMLDivElement | null>(null);
 
   if (route === '/settings') {
     return (
@@ -314,9 +325,15 @@ export function Home() {
           <span aria-hidden="true">Search</span>
         </button>
         <div className="atm-toolbar-end">
-          {/* The scene is fixed behind the page; only its "Allow motion" button sits here, in the toolbar. */}
-          <SceneCanvas condition={condition} isDay={isDay} tier={tier} twilight={twilight} />
-          <button type="button" className="atm-chip is-round" aria-label="Settings" onClick={() => go('/settings')}>
+          {/* The scene's "Allow motion" button lands here, in the page flow, so it covers nothing. */}
+          <div ref={setMotionSlot} className="atm-motion-slot" />
+          <button
+            ref={settingsButton}
+            type="button"
+            className="atm-chip is-round"
+            aria-label="Settings"
+            onClick={() => go('/settings')}
+          >
             <Icon d={SETTINGS_ICON} />
           </button>
         </div>
@@ -342,6 +359,8 @@ export function Home() {
 
   return (
     <>
+      {/* Outside both panes: a sticky pane is a stacking context, and the fixed scene inside one paints over the other. */}
+      <SceneCanvas condition={condition} isDay={isDay} tier={tier} twilight={twilight} motionSlot={motionSlot} />
       <HomeLayout layout={layout} side={side}>
         {data && <Cards data={data} airQuality={airQuality} now={now} units={units} tier={tier} />}
         <footer className="atm-footer">

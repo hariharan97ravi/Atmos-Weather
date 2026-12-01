@@ -1,5 +1,6 @@
 /** The full-screen weather background. It owns the only useParallax, so motion re-renders stop here. */
-import { memo, useEffect, useState, type CSSProperties } from 'react';
+import { memo, useEffect, useState, type CSSProperties, type ReactElement } from 'react';
+import { createPortal } from 'react-dom';
 import type { Condition } from '../lib/api';
 import { useMediaQuery, useParallax } from '../lib/motion';
 import type { Tier } from '../lib/tier';
@@ -18,6 +19,11 @@ export interface SceneCanvasProps {
   tier: Tier;
   /** See twilightPhase; eases in a warm tint. */
   twilight?: Twilight | null;
+  /**
+   * Where the "Allow motion" button goes, such as a slot in the page's toolbar. The scene itself must stay outside any
+   * stacking context (a sticky pane is one), or it would paint over the content beside it.
+   */
+  motionSlot?: HTMLElement | null;
 }
 
 interface SceneProps {
@@ -59,7 +65,9 @@ function useCrossfade(spec: SceneSpec) {
   return stack;
 }
 
-export function SceneCanvas({ condition, isDay, tier, twilight = null }: SceneCanvasProps) {
+const place = (button: ReactElement, slot: HTMLElement | null) => (slot ? createPortal(button, slot) : button);
+
+export function SceneCanvas({ condition, isDay, tier, twilight = null, motionSlot = null }: SceneCanvasProps) {
   const { x, y, tilt } = useParallax(tier);
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
   const finePointer = useMediaQuery('(pointer: fine)');
@@ -91,12 +99,15 @@ export function SceneCanvas({ condition, isDay, tier, twilight = null }: SceneCa
         ))}
       </div>
       {/* Desktop Chromium asks for permission too, but there the mouse already drives the parallax. */}
-      {tilt.state === 'needs-permission' && !finePointer && (
-        // Called straight from the tap: iOS refuses if anything is awaited first.
-        <button type="button" className="scene-motion-button" onClick={() => void tilt.request()}>
-          Allow motion
-        </button>
-      )}
+      {tilt.state === 'needs-permission' &&
+        !finePointer &&
+        place(
+          // Called straight from the tap: iOS refuses if anything is awaited first.
+          <button type="button" className="scene-motion-button" onClick={() => void tilt.request()}>
+            Allow motion
+          </button>,
+          motionSlot,
+        )}
     </>
   );
 }

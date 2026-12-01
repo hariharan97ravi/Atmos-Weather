@@ -45,9 +45,15 @@ export default defineConfig({
       },
       workbox: {
         // The app shell only. The animation player downloads on demand and is never precached.
-        globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}'],
+        // The plugin adds the manifest itself.
+        globPatterns: ['**/*.{js,css,html,svg,png}'],
         globIgnores: ['**/lottie*.js'],
         navigateFallback: 'index.html',
+        // Server paths, if the API shares this origin, must reach the server and not get the app shell.
+        navigateFallbackDenylist: [/^\/api\//, /^\/docs/, /^\/openapi\.json/, /^\/health/, /^\/ready/],
+        // autoUpdate: a new version takes over at once instead of waiting for every tab to close (see lib/pwa.ts).
+        skipWaiting: true,
+        clientsClaim: true,
         cleanupOutdatedCaches: true,
         // No runtimeCaching on purpose: API and BigDataCloud answers are never stored by the service worker.
         // The offline forecast comes from the app's own cache, which holds rounded coordinates only.
