@@ -15,7 +15,7 @@
 - Python 3.12 only, in a project-local virtual environment at `backend/.venv` (git-ignored); nothing is installed into the system Python. Pin it with `backend/.python-version` containing `3.12`, set mypy `python_version = "3.12"` and ruff `target-version = "py312"`, and use `python:3.12-slim` as the Docker base image and CI `python-version: "3.12"`.
 - Weather source: Open-Meteo free API. Limits: under 10,000 calls/day, 5,000/hour, 600/minute. Non-commercial use only, CC BY 4.0 attribution shown in the app. Because of this, the app must never carry ads or charge users.
 - Coordinates are rounded to a ~0.1 degree grid before caching and upstream calls. Precise coordinates are never logged or stored.
-- Cache lifetimes: forecast 10 min, air quality 30 min, city search 24 h. Stale data is served (with `stale: true`) when upstream fails or the budget guard trips.
+- Cache lifetimes: forecast 30 min, air quality 30 min, city search 24 h. Stale data is served (with `stale: true`) when upstream fails or the budget guard trips.
 - Budget guard: stop calling upstream at 80% of 10,000 calls per UTC day (8,000) and serve cache only.
 - Limits per IP: 60 requests/min general, 20/min for search.
 - Frontend never holds secrets. No `any` in TypeScript. No `print()` in Python (structlog only). Python type hints required.
@@ -77,7 +77,7 @@ loadtest/k6-smoke.js   docs/{DEPLOY,SECURITY,RUNBOOK,ASSETS,LAYER-SCORECARD}.md
 - Test: `backend/tests/test_health.py`
 
 **Interfaces:**
-- Produces: `Settings` (pydantic-settings) with fields `forecast_ttl_s=600`, `air_quality_ttl_s=1800`, `search_ttl_s=86400`, `stale_ttl_s=86400`, `rate_limit_per_min=60`, `search_limit_per_min=20`, `distinct_cells_per_hour=30`, `upstream_daily_limit=10000`, `upstream_soft_ratio=0.8`, `origin_secret: str | None`, `allowed_origins: list[str]`; `create_app() -> FastAPI`.
+- Produces: `Settings` (pydantic-settings) with fields `forecast_ttl_s=1800`, `air_quality_ttl_s=1800`, `search_ttl_s=86400`, `stale_ttl_s=86400`, `rate_limit_per_min=60`, `search_limit_per_min=20`, `distinct_cells_per_hour=30`, `upstream_daily_limit=10000`, `upstream_soft_ratio=0.8`, `origin_secret: str | None`, `allowed_origins: list[str]`; `create_app() -> FastAPI`.
 
 - [ ] **Step 1: Write failing tests** `test_health_returns_ok` (GET `/health` -> 200 `{"status":"ok"}`), `test_ready_returns_ok` (GET `/ready` -> 200), `test_settings_defaults_match_spec` (assert the values above).
 - [ ] **Step 2: Run** `pytest backend/tests/test_health.py -v`. Expected: FAIL (module missing).
@@ -312,5 +312,5 @@ loadtest/k6-smoke.js   docs/{DEPLOY,SECURITY,RUNBOOK,ASSETS,LAYER-SCORECARD}.md
 
 - Pick and approve the Lottie asset set (Task 12).
 - Confirm the origin host and region at deploy time (Task 14); a billing account may be required even for free usage.
-- The 10,000/day Open-Meteo cap means roughly 50 always-active locations at 10-minute refresh. With many distinct locations, cache lifetimes may need to grow; watch the budget counter after launch.
+- The 10,000/day Open-Meteo cap means roughly 100 always-active locations with 30-minute forecast and air quality cache lifetimes (about 80 before the 8,000-call guard trips). With many distinct locations, cache lifetimes may need to grow; watch the budget counter after launch.
 - If Atmos ever earns money (ads, subscriptions), Open-Meteo's free tier no longer applies and a paid plan or another source is required.

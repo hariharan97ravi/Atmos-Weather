@@ -97,7 +97,7 @@ def test_second_request_in_same_cell_hits_cache(forecast: respx.Route) -> None:
     assert forecast.call_count == 1
     params = forecast.calls.last.request.url.params
     assert (params["latitude"], params["longitude"]) == ("13.1", "80.3")
-    expected = "public, max-age=600, stale-while-revalidate=600"
+    expected = "public, max-age=1800, stale-while-revalidate=1800"
     assert first.headers["cache-control"] == expected
     assert second.headers["cache-control"] == expected
 

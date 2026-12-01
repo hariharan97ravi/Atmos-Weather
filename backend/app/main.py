@@ -2,7 +2,6 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 import httpx
-import structlog
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -36,9 +35,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     configure_logging()
     production = settings.app_env == "production"
     if production and not settings.origin_secret:
-        structlog.get_logger().warning(
-            "origin_secret_missing",
-            detail="ORIGIN_SECRET is not set: the origin accepts direct requests",
+        raise RuntimeError(
+            "ORIGIN_SECRET must be set when APP_ENV is production: "
+            "without it the origin accepts direct requests"
         )
     app = FastAPI(
         title="Atmos API",

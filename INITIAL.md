@@ -79,7 +79,7 @@ GET /health, /ready                    - Liveness and readiness
 
 **Behaviour rules:**
 - Coordinates are rounded to a ~0.1° grid (about 11 km) before caching. This makes the cache effective and avoids storing precise locations.
-- Suggested cache lifetimes **(assumption)**: forecast 10 min, air quality 30 min, city search 24 h.
+- Suggested cache lifetimes **(assumption)**: forecast 30 min, air quality 30 min, city search 24 h.
 - If the upstream source fails or the daily budget is nearly used, serve the last cached answer and mark it as `stale: true`. The UI shows a small "updated X min ago" note.
 - Never log precise coordinates.
 
@@ -190,7 +190,7 @@ One anonymous tier. No paid plans. All numbers are **(assumption)** until load-t
 |-------|-------|
 | Requests per minute per IP (edge) | 60 |
 | Search requests per minute per IP | 20 |
-| Cache lifetime: forecast / air quality / search | 10 min / 30 min / 24 h |
+| Cache lifetime: forecast / air quality / search | 30 min / 30 min / 24 h |
 | Upstream daily call budget guard | Stop fetching and serve cached data at 8,000 calls (80% of Open-Meteo's 10,000/day free limit, checked Dec 2026) |
 | Distinct locations per IP | 30 new map cells per hour **(assumption)**, to stop one person burning the upstream budget |
 | Per-IP burst protection | Short ban or challenge on repeated abuse (Cloudflare rules) |

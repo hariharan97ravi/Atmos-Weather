@@ -7,7 +7,7 @@ class Settings(BaseSettings):
 
     app_env: str = "development"
 
-    forecast_ttl_s: int = 600
+    forecast_ttl_s: int = 1800
     air_quality_ttl_s: int = 1800
     search_ttl_s: int = 86400
     stale_ttl_s: int = 86400
@@ -26,6 +26,16 @@ class Settings(BaseSettings):
     # Empty means unset. Kept out of repr so that it cannot reach a log.
     origin_secret: str | None = Field(default=None, repr=False)
     allowed_origins: list[str] = ["http://localhost:5173"]
+
+    @field_validator("app_env")
+    @classmethod
+    def _normalize_env(cls, env: str) -> str:
+        return env.strip().lower()
+
+    @field_validator("origin_secret")
+    @classmethod
+    def _strip_secret(cls, secret: str | None) -> str | None:
+        return (secret or "").strip() or None
 
     @field_validator("allowed_origins")
     @classmethod

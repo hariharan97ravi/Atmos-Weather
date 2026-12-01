@@ -21,7 +21,7 @@ def test_settings_defaults_match_spec(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.delenv(name.upper(), raising=False)
     assert Settings().model_dump() == {
         "app_env": "development",
-        "forecast_ttl_s": 600,
+        "forecast_ttl_s": 1800,
         "air_quality_ttl_s": 1800,
         "search_ttl_s": 86400,
         "stale_ttl_s": 86400,

@@ -245,8 +245,8 @@ def test_unhandled_error_is_generic_500_and_leaks_nothing(
 
 @pytest.mark.parametrize("path", ["/docs", "/redoc", "/openapi.json"])
 def test_docs_are_disabled_in_production(path: str) -> None:
-    with running(app_env="production") as client:
-        response = client.get(path)
+    with running(app_env="production", origin_secret=SECRET) as client:
+        response = client.get(path, headers=AUTH)
     assert response.status_code == 404
     assert_secure(response)
 
@@ -520,23 +520,34 @@ def test_noisy_loggers_are_silenced() -> None:
     assert len(ours) == 1
 
 
-@pytest.mark.parametrize(
-    ("env", "secret", "warns"),
-    [
-        ("production", None, True),
-        ("production", "", True),
-        ("production", SECRET, False),
-        ("development", None, False),
-    ],
-)
-def test_startup_warns_when_production_has_no_secret(
-    env: str, secret: str | None, warns: bool, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize("env", ["Production", "PRODUCTION", " production\n"])
+def test_app_env_ignores_case_and_surrounding_whitespace(env: str) -> None:
+    with running(app_env=env, origin_secret=SECRET) as client:
+        assert client.get("/docs", headers=AUTH).status_code == 404
+
+
+@pytest.mark.parametrize("env", ["production", " Production "])
+@pytest.mark.parametrize("secret", [None, "", "  \t\n"])
+def test_startup_fails_when_production_has_no_secret(
+    env: str, secret: str | None
 ) -> None:
-    with running(app_env=env, origin_secret=secret):
-        pass
-    out = capsys.readouterr().out
-    assert ("origin_secret_missing" in out) is warns
-    assert SECRET not in out
+    with pytest.raises(RuntimeError, match="ORIGIN_SECRET"):
+        create_app(Settings(app_env=env, origin_secret=secret))
+
+
+@pytest.mark.parametrize("secret", [None, "", "   "])
+def test_development_starts_without_a_secret(secret: str | None) -> None:
+    with running(app_env="development", origin_secret=secret) as client:
+        assert client.get(BAD_COORDS).status_code == 422
+
+
+def test_secret_is_stripped_of_surrounding_whitespace(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("ORIGIN_SECRET", f"  {SECRET}\r\n")
+    with running(app_env="production") as client:
+        assert client.get(BAD_COORDS, headers=AUTH).status_code == 422
+        assert client.get(BAD_COORDS).status_code == 403
 
 
 def test_redaction_is_fast_on_a_long_digit_run() -> None:
