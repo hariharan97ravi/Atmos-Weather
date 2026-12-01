@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { loadPlaces, savePlaces, type Place } from '../storage';
+import { loadPlaces, rememberPlace, savePlaces, type Place } from '../storage';
 
 const place = (n: number): Place => ({ name: `City ${n}`, admin: null, country: 'India', lat: n, lon: -n });
 const KEY = 'atmos.places';
@@ -64,4 +64,15 @@ test('test_storage_skips_corrupt_and_invalid_entries', () => {
   ];
   localStorage.setItem(KEY, JSON.stringify([...bad, place(2)]));
   expect(loadPlaces()).toEqual([place(2)]);
+});
+
+test('test_remember_place_prepends_dedupes_by_cell_and_keeps_8', () => {
+  savePlaces(Array.from({ length: 8 }, (_, i) => place(i + 1)));
+  rememberPlace({ ...place(3), name: 'Again', lat: 3.04 });
+  expect(loadPlaces().map((p) => p.name)).toEqual(
+    ['Again', 'City 1', 'City 2', 'City 4', 'City 5', 'City 6', 'City 7', 'City 8'],
+  );
+  rememberPlace(place(20));
+  expect(loadPlaces()).toHaveLength(8);
+  expect(loadPlaces()[0]?.name).toBe('City 20');
 });

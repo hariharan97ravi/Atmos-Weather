@@ -47,3 +47,9 @@ export function savePlaces(p: Place[]): void {
     // Storage blocked or full: saved places are a convenience, so the app carries on.
   }
 }
+
+/** Saves a chosen place as the most recent one, replacing any other entry for the same grid cell. */
+export function rememberPlace(place: Place): void {
+  const cell = ({ lat, lon }: Place) => `${roundCoord(lat)},${roundCoord(lon)}`;
+  savePlaces([place, ...loadPlaces().filter((saved) => cell(saved) !== cell(place))]);
+}
