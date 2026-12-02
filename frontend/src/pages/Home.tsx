@@ -302,7 +302,8 @@ export function Home() {
             <button
               type="button"
               className="atm-chip is-round"
-              aria-label={paused ? 'Play animations' : 'Pause animations'}
+              // One fixed name: "pressed" alone says paused. Only the icon turns into play.
+              aria-label="Pause animations"
               aria-pressed={paused}
               onClick={() => updateSettings({ paused: !paused })}
             >

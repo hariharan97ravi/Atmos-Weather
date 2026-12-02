@@ -227,7 +227,9 @@ test('pause_button_and_settings_share_one_saved_setting', async () => {
   const button = screen.getByRole('button', { name: 'Pause animations' });
   expect(button.getAttribute('aria-pressed')).toBe('false');
   fireEvent.click(button);
-  expect(screen.getByRole('button', { name: 'Play animations' }).getAttribute('aria-pressed')).toBe('true');
+  // One fixed name; the pressed state alone says it is paused.
+  expect(screen.queryByRole('button', { name: /Play animations/ })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Pause animations' }).getAttribute('aria-pressed')).toBe('true');
   expect(loadSettings().paused).toBe(true);
   expect(document.documentElement.dataset.paused).toBe('true');
   fireEvent.click(screen.getByRole('button', { name: 'Settings' }));

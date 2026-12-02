@@ -18,6 +18,8 @@ export function ParticleLayer({ spec, amount, active }: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [field] = useState(() => createField(amount));
   const paused = usePaused();
+  // Seconds of animation shown so far. Kept across pause and play, so the still frame is the last one drawn.
+  const time = useRef(0);
 
   useEffect(() => {
     const canvas = ref.current;
@@ -26,7 +28,6 @@ export function ParticleLayer({ spec, amount, active }: Props) {
     if (!ctx) return;
     let width = 0;
     let height = 0;
-    let time = 0;
     const resize = () => {
       const ratio = Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO);
       width = canvas.clientWidth;
@@ -35,7 +36,7 @@ export function ParticleLayer({ spec, amount, active }: Props) {
       canvas.height = Math.round(height * ratio);
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
       // Resizing clears the canvas, so repaint without waiting for the next frame.
-      drawField(ctx, spec, field, width, height, 0, time);
+      drawField(ctx, spec, field, width, height, 0, time.current);
     };
     resize();
     // Rotation and folding or unfolding a device both fire this.
@@ -46,8 +47,8 @@ export function ParticleLayer({ spec, amount, active }: Props) {
       const tick = (now: number) => {
         const dt = stepSeconds(last, now);
         last = now;
-        time += dt;
-        drawField(ctx, spec, field, width, height, dt, time);
+        time.current += dt;
+        drawField(ctx, spec, field, width, height, dt, time.current);
         frame = requestAnimationFrame(tick);
       };
       let frame = requestAnimationFrame(tick);

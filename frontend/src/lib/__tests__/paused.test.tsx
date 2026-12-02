@@ -10,10 +10,13 @@ import { PausedContext, usePaused } from '../paused';
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 // jsdom cannot draw: count the paints instead.
-const drawn = vi.hoisted(() => ({ count: 0 }));
+const drawn = vi.hoisted(() => ({ count: 0, times: [] as number[] }));
 vi.mock('../../scenes/layers/particles', async (original) => ({
   ...(await original<typeof import('../../scenes/layers/particles')>()),
-  drawField: () => void drawn.count++,
+  drawField: (...args: unknown[]) => {
+    drawn.count++;
+    drawn.times.push(args[6] as number);
+  },
 }));
 
 let paused: boolean;
@@ -22,6 +25,7 @@ const Wrapper = ({ children }: { children: ReactNode }) => <PausedContext value=
 beforeEach(() => {
   paused = false;
   drawn.count = 0;
+  drawn.times = [];
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
     setTransform: () => {},
   } as unknown as CanvasRenderingContext2D);
@@ -67,6 +71,42 @@ test('particles_do_not_schedule_frames_when_paused', () => {
   view.rerender(<ParticleLayer spec={spec} amount={20} active />);
   expect(cancel).toHaveBeenCalled();
   expect(frame).not.toHaveBeenCalled();
+});
+
+test('paused_frame_keeps_the_last_time_and_play_continues_from_it', () => {
+  // Frames by hand: each call to run() fires the waiting frame 40 ms after the last.
+  let waiting: FrameRequestCallback | undefined;
+  let clock = 0;
+  vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+    waiting = callback;
+    return 1;
+  });
+  vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => void (waiting = undefined));
+  const run = (frames: number) => {
+    for (let i = 0; i < frames; i++) {
+      const callback = waiting;
+      waiting = undefined;
+      clock += 40;
+      callback?.(clock);
+    }
+  };
+  const spec = sceneFor('rain', true).particle!;
+  const view = render(<ParticleLayer spec={spec} amount={20} active />, { wrapper: Wrapper });
+  run(6);
+  const last = drawn.times[drawn.times.length - 1]!;
+  expect(last).toBeGreaterThan(0.1);
+
+  paused = true;
+  view.rerender(<ParticleLayer spec={spec} amount={20} active />);
+  // The still frame is the one that was on screen, not the start of the loop.
+  expect(drawn.times[drawn.times.length - 1]).toBeCloseTo(last, 6);
+
+  paused = false;
+  view.rerender(<ParticleLayer spec={spec} amount={20} active />);
+  run(3);
+  const resumed = drawn.times.slice(-2);
+  expect(resumed[0]).toBeGreaterThanOrEqual(last);
+  expect(resumed[1]).toBeGreaterThan(last);
 });
 
 test('paused_stops_tilt_drift_but_not_the_mouse', () => {

@@ -37,7 +37,7 @@ async function rainPage(browser: Browser, options: { width: number; height: numb
   return page;
 }
 
-const pauseButton = (page: Page) => page.getByRole('button', { name: /^(Pause|Play) animations$/ });
+const pauseButton = (page: Page) => page.getByRole('button', { name: 'Pause animations', exact: true });
 const running = (page: Page) =>
   page.evaluate(() => document.getAnimations().filter((animation) => animation.playState === 'running').length);
 
@@ -54,7 +54,7 @@ test('nothing_moves_by_itself_when_paused', async ({ browser }) => {
       // By keyboard: the mouse never moves, so the parallax has nothing to answer.
       await pauseButton(page).focus();
       await page.keyboard.press('Enter');
-      await expect(page.getByRole('button', { name: 'Play animations' })).toHaveAttribute('aria-pressed', 'true');
+      await expect(pauseButton(page)).toHaveAttribute('aria-pressed', 'true');
       await expect.poll(() => running(page), label).toBe(0);
       // The same video, kept on its frame rather than removed or reloaded.
       expect(await video.evaluate((v: HTMLVideoElement) => ({ paused: v.paused, shown: v.dataset.playing })), label).toEqual({
@@ -82,7 +82,7 @@ test('pause_survives_reload', async ({ browser }) => {
   const page = await rainPage(browser, { width: 1366, height: 650, dark: false });
   await pauseButton(page).click();
   await page.reload();
-  await expect(page.getByRole('button', { name: 'Play animations' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(pauseButton(page)).toHaveAttribute('aria-pressed', 'true');
   // Paused before the video came: the poster shows alone.
   await expect(page.locator('.atm-art-media img')).toBeVisible();
   await expect(page.locator('.atm-art-media video')).toHaveCount(0);
