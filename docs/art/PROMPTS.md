@@ -1,5 +1,7 @@
 # Art briefs for the girl and puppy
 
+**Owner decision 2026-12-02:** the owner approved the candidate tools in section 6 for use, and will generate the files from these prompts. Each finished file still needs its own approval and a complete row in `docs/ASSETS.md` before it ships. The owner's computer has a 4 GB graphics card, too small for the local video models (Wan 2.2 asks for 24 GB), so use a hosted tool whose terms for the exact plan allow free public use.
+
 Nothing here has been run. No tool has been chosen, signed up for, paid for or sent anything. The owner approves a tool first (see "Tools"), then each finished file (see "Owner checklist").
 
 Rules for every prompt: the characters are new and original. Prompts name no artist, studio, franchise or existing character. The look is a tall painterly anime-style illustration: soft brush texture, warm light, a blue sky with soft clouds, drifting petals.
