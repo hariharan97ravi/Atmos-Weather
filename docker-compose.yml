@@ -1,4 +1,12 @@
 # Build context is the repo root so .dockerignore (at the root) applies.
+x-hardening: &hardening
+  read_only: true
+  tmpfs:
+    - /tmp
+  cap_drop: [ALL]
+  security_opt:
+    - no-new-privileges:true
+
 services:
   api:
     build:
@@ -16,12 +24,66 @@ services:
       # "${PORT:-8080}:${PORT:-8080}" (or put a reverse proxy in front).
       - "127.0.0.1:${PORT:-8080}:${PORT:-8080}"
     restart: unless-stopped
-    read_only: true
-    tmpfs:
-      - /tmp
-    cap_drop: [ALL]
-    security_opt:
-      - no-new-privileges:true
+    <<: *hardening
     # One replica only: rate limits, cache and upstream budgets live in process memory.
     deploy:
       replicas: 1
+
+  # ---- Load test (profile "loadtest", see loadtest/README.md). Start these services by
+  # name: a plain `--profile loadtest up` would also start `api` above on port 8080.
+  mock-upstream:
+    profiles: [loadtest]
+    image: atmos-api:local # any Python 3 works; the mock uses the standard library only
+    command: ["python", "/loadtest/mock_upstream.py"]
+    environment:
+      MOCK_PORT: "8099"
+      MOCK_LATENCY_MS: ${MOCK_LATENCY_MS:-50}
+      MOCK_FIXTURES: /fixtures
+    volumes:
+      - ./loadtest:/loadtest:ro
+      - ./backend/tests/fixtures:/fixtures:ro
+    ports:
+      - "127.0.0.1:18091:8099"
+    healthcheck:
+      disable: true # the image's check probes the API's /health, which the mock lacks
+    <<: *hardening
+
+  # The API image with real default limits and TTLs, pointed at the mock.
+  api-loadtest: &api-loadtest
+    profiles: [loadtest]
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    image: atmos-api:local
+    environment: &api-loadtest-env
+      APP_ENV: development # upstream URL overrides are refused in production
+      PORT: "8080"
+      # Throw-away value from your shell, never a real one. Empty makes k6 stop in setup.
+      ORIGIN_SECRET: ${LOADTEST_ORIGIN_SECRET:-}
+      UPSTREAM_FORECAST_URL: http://mock-upstream:8099/v1/forecast
+      UPSTREAM_AIR_QUALITY_URL: http://mock-upstream:8099/v1/air-quality
+      UPSTREAM_SEARCH_URL: http://mock-upstream:8099/v1/search
+    ports:
+      - "127.0.0.1:18090:8080"
+    depends_on: [mock-upstream]
+    <<: *hardening
+
+  # Same, but forecasts go stale after 5 s instead of 1800 s. Used only by the
+  # upstream_down scenario, so staleness shows within seconds.
+  api-loadtest-stale:
+    <<: *api-loadtest
+    environment:
+      <<: *api-loadtest-env
+      FORECAST_TTL_S: "5"
+    ports:
+      - "127.0.0.1:18092:8080"
+
+  k6:
+    profiles: [loadtest]
+    image: grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276
+    command: ["run", "/scripts/k6-smoke.js"]
+    environment:
+      ORIGIN_SECRET: ${LOADTEST_ORIGIN_SECRET:-}
+      NORMAL_RATE: ${NORMAL_RATE:-50}
+    volumes:
+      - ./loadtest:/scripts:ro
