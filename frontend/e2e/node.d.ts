@@ -12,3 +12,5 @@ declare module 'node:buffer' {
   // Playwright sends a Buffer's bytes as they are; a plain Uint8Array would be sent as text.
   export const Buffer: { from(data: Uint8Array): Uint8Array };
 }
+// Only CI is read (e2e/clip.ts), which GitHub Actions sets.
+declare const process: { env: Record<string, string | undefined> };

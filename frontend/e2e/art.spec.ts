@@ -3,7 +3,7 @@
  * reads the test manifest), plus checks that the production build carries neither the test hook nor Lottie.
  */
 import { chromium, expect, test, type Page } from '@playwright/test';
-import { CLIP, recordClip, serveClip, type Clip } from './clip';
+import { CHANNEL, CLIP, recordClip, serveClip, type Clip } from './clip';
 import { mockServices } from './mock';
 
 const E2E_PORT = 4174;
@@ -14,7 +14,7 @@ test.use({ baseURL: `http://localhost:${E2E_PORT}` });
 let clip: Clip;
 test.beforeAll(async () => {
   // Its own browser on the software encoder: the default one sometimes records nothing in headless mode.
-  const browser = await chromium.launch({ channel: 'msedge', args: ['--disable-gpu'] });
+  const browser = await chromium.launch({ channel: CHANNEL, args: ['--disable-gpu'] });
   const page = await browser.newPage({ baseURL: `http://localhost:${E2E_PORT}` });
   clip = await recordClip(page);
   await browser.close();

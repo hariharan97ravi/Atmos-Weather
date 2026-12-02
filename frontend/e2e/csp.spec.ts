@@ -6,7 +6,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { chromium, expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { recordClip, serveClip, type Clip } from './clip';
+import { CHANNEL, recordClip, serveClip, type Clip } from './clip';
 import { forecast, mockServices } from './mock';
 
 const CSP_PORT = 4175;
@@ -35,7 +35,7 @@ const SITE_HEADERS = rule(readFileSync(new URL('../public/_headers', import.meta
 let clip: Clip;
 test.beforeAll(async () => {
   expect(SITE_HEADERS['content-security-policy']).toMatch(/script-src 'self';/);
-  const browser = await chromium.launch({ channel: 'msedge', args: ['--disable-gpu'] });
+  const browser = await chromium.launch({ channel: CHANNEL, args: ['--disable-gpu'] });
   const page = await browser.newPage({ baseURL: BASE });
   clip = await recordClip(page);
   await browser.close();

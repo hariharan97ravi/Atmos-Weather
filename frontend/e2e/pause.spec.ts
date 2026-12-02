@@ -3,7 +3,7 @@
  * (see art.spec.ts): once paused, nothing on screen moves by itself.
  */
 import { chromium, expect, test, type Browser, type Page } from '@playwright/test';
-import { recordClip, serveClip, type Clip } from './clip';
+import { CHANNEL, recordClip, serveClip, type Clip } from './clip';
 import { forecast, mockServices } from './mock';
 
 const E2E_PORT = 4174;
@@ -11,7 +11,7 @@ const BASE = `http://localhost:${E2E_PORT}`;
 
 let clip: Clip;
 test.beforeAll(async () => {
-  const browser = await chromium.launch({ channel: 'msedge', args: ['--disable-gpu'] });
+  const browser = await chromium.launch({ channel: CHANNEL, args: ['--disable-gpu'] });
   const page = await browser.newPage({ baseURL: BASE });
   clip = await recordClip(page);
   await browser.close();

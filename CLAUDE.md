@@ -162,46 +162,50 @@ Each skill ends with a **Definition of Done** checklist. A layer is complete onl
 ## Validation
 
 ```bash
-ruff check backend/ && mypy backend/app --ignore-missing-imports
-pytest backend/tests --cov=backend/app --cov-fail-under=80
-cd frontend && npm run lint && npm run type-check && npm test
+# backend (repo root, backend/.venv active)
+ruff check backend/ && mypy backend/app --ignore-missing-imports --config-file backend/pyproject.toml
+pytest backend/tests -W error --cov=backend/app --cov-fail-under=80
+# frontend (e2e uses the installed Edge locally, Playwright's Chromium when CI is set)
+cd frontend && npm run lint && npm run type-check && npm test -- --run
+VITE_API_URL=https://api.example.com npm run build && npm run test:e2e && npm audit --audit-level=high
+# container, scripts, load test (repo root)
 docker compose build
-npx promptfoo eval -c evals/promptfooconfig.yaml
+python scripts/test_smoke.py && python scripts/scan_secrets.py && python scripts/test_scan_secrets.py
+ORIGIN_SECRET=<throw-away> scripts/smoke.sh <base-url>   # against a running production-mode container
+docker compose --profile loadtest run --rm k6            # full sequence in loadtest/README.md
 ```
 
 ---
 
 ## Environment Variables
 
+Backend (read by `backend/app/config.py`; template in `.env.example`, never commit `.env`):
+
 ```env
-# App
-APP_ENV=development
-FRONTEND_URL=http://localhost:5173
-# L03
-DATABASE_URL=postgresql+asyncpg://app:app@localhost:5432/app
-# L04
-SECRET_KEY=change-me
-GOOGLE_CLIENT_ID=
-GOOGLE_CLIENT_SECRET=
-# LLM (L02 / L11)
-ANTHROPIC_API_KEY=
-OPENAI_API_KEY=
-LLM_PRIMARY_MODEL=claude-sonnet-5-5
-LLM_FALLBACK_MODEL=gpt-4.1-mini   # any model from your fallback provider
-LLM_FAKE=false                    # true in tests and load tests
-# L06 / L09 / L10
-REDIS_URL=redis://localhost:6379/0
-# L12
-SENTRY_DSN=
-LANGFUSE_PUBLIC_KEY=
-LANGFUSE_SECRET_KEY=
-# Object storage (L03) + backups (L13): S3, R2 or MinIO
-STORAGE_ENDPOINT=
-STORAGE_BUCKET=app-files
-AWS_ACCESS_KEY_ID=
-AWS_SECRET_ACCESS_KEY=
-BACKUP_BUCKET=s3://my-db-backups
-# Frontend (public values only)
-VITE_API_URL=http://localhost:8000
-VITE_SENTRY_DSN=
+APP_ENV=production                 # development turns on /docs and allows no secret
+ORIGIN_SECRET=                     # required in production; same value as the Pages secret
+ALLOWED_ORIGINS=["https://atmos.example.com"]   # JSON list, exact origins, no '*'
+PORT=8080
+SENTRY_DSN=                        # optional; empty = off
+MAINTENANCE_MODE=false             # true/false (also 1/0, yes/no, on/off); blank fails startup
+# Limits (defaults)
+RATE_LIMIT_PER_MIN=60
+SEARCH_LIMIT_PER_MIN=20
+DISTINCT_CELLS_PER_HOUR=30
+UPSTREAM_DAILY_LIMIT=10000
+UPSTREAM_SOFT_RATIO=0.8
+UPSTREAM_MINUTE_LIMIT=600
+UPSTREAM_HOUR_LIMIT=5000
+UPSTREAM_COOLDOWN_S=20
+SEARCH_DAILY_BUDGET=1000
+# TTLs in seconds
+FORECAST_TTL_S=1800
+AIR_QUALITY_TTL_S=1800
+SEARCH_TTL_S=86400
+STALE_TTL_S=86400
+# Dev/load-test only, refused in production: UPSTREAM_FORECAST_URL, UPSTREAM_AIR_QUALITY_URL, UPSTREAM_SEARCH_URL
 ```
+
+Frontend build (public value only): `VITE_API_URL=/` on Cloudflare Pages (`http://localhost:8000` in local dev).
+Cloudflare Pages Function secrets (never in `VITE_*`): `ORIGIN_URL` (backend https address), `ORIGIN_SECRET`.
+Load test only: `LOADTEST_ORIGIN_SECRET` (throw-away, from the shell).

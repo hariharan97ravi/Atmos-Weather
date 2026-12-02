@@ -5,6 +5,9 @@
 import { Buffer } from 'node:buffer';
 import type { BrowserContext, Page, Route } from '@playwright/test';
 
+/** Browser channel for every e2e launch: the installed Edge locally, Playwright's own Chromium when CI is set. */
+export const CHANNEL = process.env.CI ? undefined : 'msedge';
+
 export const CLIP = { poster: '/art/test-poster.png', mp4: '/art/test-clip.mp4', webm: '/art/test-clip.webm' };
 
 export interface Clip {

@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import { CHANNEL } from './e2e/clip';
 
 const PORT = 4173;
 const E2E_PORT = 4174;
@@ -16,9 +17,9 @@ export default defineConfig({
   reporter: 'list',
   use: {
     baseURL: `http://localhost:${PORT}`,
-    // The installed Edge, so nothing is downloaded.
+    // Locally the installed Edge, so nothing is downloaded; in CI Playwright's own Chromium (see e2e/clip.ts).
     ...devices['Desktop Edge'],
-    channel: 'msedge',
+    channel: CHANNEL,
     geolocation: { latitude: 48.8584, longitude: 2.2945 },
     permissions: ['geolocation'],
     locale: 'en-GB',
