@@ -1,4 +1,5 @@
 from typing import Self
+from urllib.parse import urlsplit
 
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -12,21 +13,22 @@ class Settings(BaseSettings):
 
     app_env: str = "development"
 
-    forecast_ttl_s: int = 1800
-    air_quality_ttl_s: int = 1800
-    search_ttl_s: int = 86400
-    stale_ttl_s: int = 86400
+    # 0 is allowed for TTLs and the cooldown (tests use it); a limit of 0 is not.
+    forecast_ttl_s: int = Field(default=1800, ge=0)
+    air_quality_ttl_s: int = Field(default=1800, ge=0)
+    search_ttl_s: int = Field(default=86400, ge=0)
+    stale_ttl_s: int = Field(default=86400, ge=0)
 
-    rate_limit_per_min: int = 60
-    search_limit_per_min: int = 20
-    distinct_cells_per_hour: int = 30
+    rate_limit_per_min: int = Field(default=60, ge=1)
+    search_limit_per_min: int = Field(default=20, ge=1)
+    distinct_cells_per_hour: int = Field(default=30, ge=1)
 
-    upstream_daily_limit: int = 10000
-    upstream_soft_ratio: float = 0.8
-    upstream_minute_limit: int = 600
-    upstream_hour_limit: int = 5000
-    upstream_cooldown_s: int = 20
-    search_daily_budget: int = 1000
+    upstream_daily_limit: int = Field(default=10000, ge=1)
+    upstream_soft_ratio: float = Field(default=0.8, gt=0, le=1)
+    upstream_minute_limit: int = Field(default=600, ge=1)
+    upstream_hour_limit: int = Field(default=5000, ge=1)
+    upstream_cooldown_s: int = Field(default=20, ge=0)
+    search_daily_budget: int = Field(default=1000, ge=1)
 
     # Empty means unset. Kept out of repr so that it cannot reach a log.
     origin_secret: str | None = Field(default=None, repr=False)
@@ -57,6 +59,18 @@ class Settings(BaseSettings):
     @classmethod
     def _blank_is_none(cls, value: str | None) -> str | None:
         return (value or "").strip() or None
+
+    @field_validator(
+        "upstream_forecast_url", "upstream_air_quality_url", "upstream_search_url"
+    )
+    @classmethod
+    def _http_url(cls, url: str | None) -> str | None:
+        if url is not None:
+            parts = urlsplit(url)
+            if parts.scheme not in ("http", "https") or not parts.hostname:
+                # Never echoes the value.
+                raise ValueError("must be an http(s) URL with a host")
+        return url
 
     @field_validator("allowed_origins")
     @classmethod

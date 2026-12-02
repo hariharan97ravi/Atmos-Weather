@@ -241,3 +241,84 @@ def test_sentry_end_to_end_crash_sends_a_clean_event(transport: FakeTransport) -
         assert_clean(event)
         assert "request" not in event
     assert any("exception" in event for event in events)
+
+
+def before_send_hook(monkeypatch: pytest.MonkeyPatch) -> Any:
+    return captured_options(monkeypatch, sentry_dsn=DSN, origin_secret=SECRET)[
+        "before_send"
+    ]
+
+
+def test_sentry_bare_float_coordinates_are_scrubbed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    event = before_send_hook(monkeypatch)(
+        {
+            "logentry": {
+                "message": "lookup %s %s",
+                "params": [13.082712, 80.270718],
+                "formatted": "lookup 13.082712 80.270718",
+            },
+            "extra": {
+                "point": [13.082712, 80.270718],
+                "pair": (13.08, 80.27),
+                "where": {"x": 13.082712, "y": 80.270718},
+                "single": 13.082712,
+                "count": 3,
+                "platform": "python",
+                "post_context": ["    return 1"],
+            },
+            "contexts": {"geo": {"where": [13.082712, 80.270718], "city": "x"}},
+            "breadcrumbs": {
+                "values": [{"data": {"pos": {"a": 13.082712, "b": 80.270718}}}]
+            },
+            "platform": "python",
+        },
+        {},
+    )
+    assert_clean(event)
+    assert "params" not in event["logentry"]
+    assert event["logentry"]["formatted"] == "lookup 13.1 80.3"
+    assert event["extra"]["point"] == [13.1, 80.3]
+    # a coordinate-like pair under a neutral key is rounded too
+    assert event["extra"]["pair"] == [13.1, 80.3]
+    assert event["extra"]["where"] == {"x": 13.1, "y": 80.3}
+    assert event["extra"]["single"] == 13.1
+    assert event["extra"]["count"] == 3
+    assert event["contexts"]["geo"]["where"] == [13.1, 80.3]
+    # not a number, under a location key: dropped rather than guessed at
+    assert event["contexts"]["geo"]["city"] == "[redacted]"
+    assert event["breadcrumbs"]["values"][0]["data"]["pos"] == {"a": 13.1, "b": 80.3}
+    # "platform" contains "lat" but is not a location key
+    assert event["platform"] == event["extra"]["platform"] == "python"
+    # nor is "post_context", the source lines after a frame
+    assert event["extra"]["post_context"] == ["    return 1"]
+
+
+def test_sentry_sensitive_headers_are_dropped_at_any_depth(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sensitive = {
+        "Authorization": "Bearer t0ken",
+        "COOKIE": "c=1",
+        "Set-Cookie": "c=1",
+        "X-Origin-Secret": "x",
+        "cf_connecting_ip": "203.0.113.9",
+        "Proxy-Authorization": "Basic t0ken",
+        "X-Api-Key": "t0ken",
+    }
+    event = before_send_hook(monkeypatch)(
+        {
+            "tags": sensitive | {"kept": "yes"},
+            "extra": {"nested": [sensitive], "copy": SECRET},
+            "contexts": {"proxy": sensitive},
+            "breadcrumbs": {"values": [{"data": sensitive | {"method": "GET"}}]},
+        },
+        {},
+    )
+    assert_clean(event)
+    assert "t0ken" not in json.dumps(event)
+    assert event["tags"] == {"kept": "yes"}
+    assert event["extra"] == {"nested": [{}], "copy": "[redacted]"}
+    assert event["contexts"] == {"proxy": {}}
+    assert event["breadcrumbs"]["values"][0]["data"] == {"method": "GET"}

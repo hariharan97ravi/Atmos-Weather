@@ -3,6 +3,7 @@ from typing import Any
 import pytest
 import respx
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 
 from app.config import Settings
 from app.main import create_app
@@ -106,3 +107,47 @@ def test_maintenance_keeps_the_origin_lock_and_preflight() -> None:
         },
     )
     assert preflight.status_code == 200
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "ftp://127.0.0.1/forecast",
+        "file:///etc/passwd",
+        "javascript:alert(1)",
+        "not a url",
+        "http://",
+        "127.0.0.1:8099/forecast",
+    ],
+)
+def test_upstream_override_must_be_an_http_url(url: str) -> None:
+    for field in ("upstream_forecast_url", "upstream_air_quality_url"):
+        with pytest.raises(ValidationError) as error:
+            Settings(**{field: url})
+        assert url not in str(error.value)
+        assert "http" in str(error.value)
+    assert Settings(upstream_search_url="https://127.0.0.1:8099/v1/search")
+
+
+@pytest.mark.parametrize(
+    ("field", "bad"),
+    [
+        ("forecast_ttl_s", -1),
+        ("air_quality_ttl_s", -1),
+        ("search_ttl_s", -1),
+        ("stale_ttl_s", -1),
+        ("upstream_cooldown_s", -1),
+        ("rate_limit_per_min", 0),
+        ("search_limit_per_min", 0),
+        ("distinct_cells_per_hour", 0),
+        ("upstream_daily_limit", 0),
+        ("upstream_minute_limit", 0),
+        ("upstream_hour_limit", 0),
+        ("search_daily_budget", 0),
+        ("upstream_soft_ratio", 0),
+        ("upstream_soft_ratio", 1.5),
+    ],
+)
+def test_limits_and_ttls_reject_impossible_values(field: str, bad: float) -> None:
+    with pytest.raises(ValidationError):
+        Settings(**{field: bad})
