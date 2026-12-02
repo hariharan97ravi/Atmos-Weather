@@ -55,7 +55,7 @@ jobs:
       - run: npm audit --audit-level=high
       # CI is set by GitHub, so playwright.config.ts uses this Chromium instead of the installed Edge.
       - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
+      - run: npm run test:e2e -- --reporter=github,list
 
   container:
     runs-on: ubuntu-latest
