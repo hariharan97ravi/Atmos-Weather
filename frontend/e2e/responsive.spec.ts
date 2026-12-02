@@ -41,7 +41,7 @@ test('no_horizontal_scroll_at_360_768_1280_and_fold_sizes', async ({ page, conte
   }
 });
 
-test('foldable_split_puts_every_card_on_one_side_of_the_fold', async ({ page, context }) => {
+test('nothing_crosses_the_fold', async ({ page, context }) => {
   await mockServices(context);
   await page.setViewportSize({ width: 1114, height: 705 });
   const cdp = await context.newCDPSession(page);
@@ -62,16 +62,38 @@ test('foldable_split_puts_every_card_on_one_side_of_the_fold', async ({ page, co
   test.skip(!segments, 'The fold override did not reach the viewport segment media query');
 
   await expect(page.locator('.atm-home')).toHaveAttribute('data-layout', 'fold');
-  const boxes = await page.$$eval('.atm-card, .atm-hero, .atm-toolbar, .atm-footer', (els) =>
-    els.map((el) => {
-      const { left, right } = el.getBoundingClientRect();
-      return { left, right };
-    }),
-  );
-  expect(boxes.length).toBeGreaterThan(12);
-  for (const box of boxes) {
-    const crosses = box.left < hinge.right && box.right > hinge.left;
-    expect(crosses, JSON.stringify(box)).toBe(false);
+  // The art on the first segment; the three tile pages swipe on the second, one at a time.
+  const dots = page.getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: /^Page / });
+  await expect(dots).toHaveCount(3);
+  for (let k = 0; k < 3; k++) {
+    await dots.nth(k).click();
+    await expect(dots.nth(k)).toHaveAttribute('aria-current', 'true');
+    await expect.poll(() => page.locator('.atm-pages').evaluate((el, at) => Math.abs(el.scrollLeft - at * el.clientWidth), k)).toBeLessThan(1);
+    // What shows of each: cards on the other pages are clipped by the pages' scroller, so only its visible part counts.
+    const boxes = await page.$$eval('.atm-card, .atm-hero, .atm-toolbar, .atm-footer, .atm-pager', (els) =>
+      els.flatMap((el) => {
+        const { top, bottom, left: start, right: end } = el.getBoundingClientRect();
+        const clip = el.closest('.atm-pages')?.getBoundingClientRect();
+        const left = Math.max(start, clip?.left ?? -Infinity);
+        const right = Math.min(end, clip?.right ?? Infinity);
+        return right > left ? [{ left, right, top, bottom, text: el.textContent?.slice(0, 20) }] : [];
+      }),
+    );
+    // The art's hero, toolbar and the footer and page buttons, and at least one card.
+    expect(boxes.length).toBeGreaterThan(4);
+    for (const box of boxes) {
+      const crosses = box.left < hinge.right && box.right > hinge.left;
+      expect(crosses, `page ${k + 1}: ${JSON.stringify(box)}`).toBe(false);
+    }
+    // The page shown sits wholly on the second segment, with no page scroll.
+    const shown = await page.locator('.atm-page').nth(k).locator('.atm-card').evaluateAll((els) =>
+      els.map((el) => el.getBoundingClientRect().toJSON() as DOMRect),
+    );
+    expect(shown.length).toBeGreaterThan(0);
+    for (const box of shown) {
+      expect(box.left >= hinge.right && box.right <= 1114 && box.top >= 0 && box.bottom <= 705, `page ${k + 1}: ${JSON.stringify(box)}`).toBe(true);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight), `page ${k + 1}`).toBeLessThanOrEqual(0);
   }
   expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
 

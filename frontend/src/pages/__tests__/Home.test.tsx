@@ -258,6 +258,23 @@ test('test_scene_is_outside_the_dashboard', async () => {
   expect(screen.getByTestId('scene').closest('main, [data-tile]')).toBeNull();
 });
 
+test('test_phone_swipes_pages_with_one_attribution', async () => {
+  remember(LYON, false);
+  const width = window.innerWidth;
+  Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
+  try {
+    render(<Home />);
+    await screen.findByText('21°');
+    expect(screen.getByRole('main').getAttribute('data-layout')).toBe('pages');
+    expect(within(screen.getByRole('navigation', { name: 'Pages' })).getAllByRole('button', { name: /^Page / })).toHaveLength(4);
+    // One footer serves every page.
+    expect(screen.getAllByRole('link', { name: 'Weather data by Open-Meteo.com' })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: 'Credits and privacy' })).toHaveLength(1);
+  } finally {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
+  }
+});
+
 test('test_unknown_path_shows_home', () => {
   remember(LYON, false);
   window.history.replaceState(null, '', '/nowhere');

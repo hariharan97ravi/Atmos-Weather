@@ -438,3 +438,279 @@ test('all_ten_days_visible_at_1024x620', async ({ page, context }) => {
     }
   }
 });
+
+/*
+ * Swipe pages, below 1024px wide. Each page fits the screen with no page scroll (phones in portrait, portrait
+ * tablets); a landscape phone or large text may scroll down, but nothing is clipped. The same measure() applies.
+ */
+const pager = (page: Page) => page.getByRole('navigation', { name: 'Pages' });
+const dots = (page: Page) => pager(page).getByRole('button', { name: /^Page / });
+
+/** The index of the page the dots call current, once the scroller has come to rest on it. */
+async function restingPage(page: Page): Promise<number> {
+  let at = -1;
+  await expect
+    .poll(async () => {
+      const state = await page.evaluate(() => {
+        const scroller = document.querySelector<HTMLElement>('.atm-pages')!;
+        const current = [...document.querySelectorAll('.atm-pager [aria-label^="Page "]')].findIndex((dot) => dot.getAttribute('aria-current') === 'true');
+        return { current, offset: Math.abs(scroller.scrollLeft - current * scroller.clientWidth) };
+      });
+      at = state.current;
+      return state.current >= 0 && state.offset < 1;
+    })
+    .toBe(true);
+  return at;
+}
+
+async function goTo(page: Page, k: number) {
+  await dots(page).nth(k).click();
+  await expect(dots(page).nth(k)).toHaveAttribute('aria-current', 'true');
+  expect(await restingPage(page)).toBe(k);
+}
+
+/** The boxes of the tiles on page k, and of the attribution link and the page buttons. */
+function pageBoxes(page: Page, k: number) {
+  return page.evaluate((k) => {
+    const box = (el: Element | null) => (el ? (el.getBoundingClientRect().toJSON() as DOMRect) : null);
+    const pages = [...document.querySelectorAll('.atm-pages > .atm-page')];
+    return {
+      tiles: [...(pages[k]?.querySelectorAll('[data-tile]') ?? [])].map((el) => ({ id: (el as HTMLElement).dataset.tile!, box: box(el)! })),
+      others: pages.filter((_, i) => i !== k).flatMap((p) => [...p.querySelectorAll('[data-tile]')].map((el) => box(el)!)),
+      art: box(document.querySelector('[data-tile="art"]')),
+      attribution: box(document.querySelector('a[href="https://open-meteo.com/"]')),
+      credits: box([...document.querySelectorAll('button')].find((b) => b.textContent === 'Credits and privacy') ?? null),
+      pager: box(document.querySelector('.atm-pager')),
+      viewport: { width: innerWidth, height: innerHeight },
+    };
+  }, k);
+}
+
+const inView = (b: Box, v: { width: number; height: number }) => b.left >= -0.5 && b.top >= -0.5 && b.right <= v.width + 0.5 && b.bottom <= v.height + 0.5;
+const offScreen = (b: Box, v: { width: number }) => b.right <= 0.5 || b.left >= v.width - 0.5;
+
+async function openPages(page: Page, size: { width: number; height: number }, scheme: 'light' | 'dark') {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await open(page, size, scheme);
+  await expect(page.locator('.atm-home')).toHaveAttribute('data-layout', 'pages');
+}
+
+/** Every page fits: its tiles, the attribution and the page buttons all on screen, the other pages wholly off it. */
+async function expectPagesFit(page: Page, label: string, count: number) {
+  await expect(dots(page)).toHaveCount(count);
+  const fit = await measure(page);
+  expect(fit.scroll.width, label).toBeLessThanOrEqual(fit.scroll.clientWidth);
+  expect(fit.scroll.height, label).toBeLessThanOrEqual(fit.scroll.clientHeight);
+  expectNoClippingOrOverlap(fit, label);
+  for (let k = 0; k < count; k++) {
+    await goTo(page, k);
+    const where = `${label}, page ${k + 1}`;
+    const boxes = await pageBoxes(page, k);
+    expect(boxes.tiles.length, where).toBeGreaterThan(0);
+    for (const { id, box } of boxes.tiles) expect(inView(box, boxes.viewport), `${where}: ${id} ${JSON.stringify(box)}`).toBe(true);
+    for (const box of boxes.others) expect(offScreen(box, boxes.viewport), `${where}: another page shows ${JSON.stringify(box)}`).toBe(true);
+    for (const part of ['attribution', 'credits', 'pager'] as const) {
+      expect(inView(boxes[part]!, boxes.viewport), `${where}: ${part} ${JSON.stringify(boxes[part])}`).toBe(true);
+    }
+    expect((await measure(page)).clipped, where).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight), where).toBeLessThanOrEqual(0);
+  }
+}
+
+for (const scheme of ['light', 'dark'] as const) {
+  test(`phone_pages_need_no_vertical_scroll (${scheme})`, async ({ page, context }) => {
+    await mockServices(context);
+    for (const size of [
+      { width: 360, height: 640 },
+      { width: 390, height: 844 },
+      { width: 412, height: 915 },
+    ]) {
+      await openPages(page, size, scheme);
+      // The art is the first page, on its own.
+      expect(await page.locator('.atm-page').first().locator('[data-tile]').count()).toBe(1);
+      await expect(page.locator('.atm-page').first().locator('[data-tile="art"]')).toHaveCount(1);
+      await expectPagesFit(page, `${size.width}x${size.height} ${scheme}`, 4);
+    }
+  });
+
+  test(`portrait_tablet_needs_no_scroll (${scheme})`, async ({ page, context }) => {
+    await mockServices(context);
+    for (const size of [
+      { width: 820, height: 1180 },
+      { width: 768, height: 1024 },
+    ]) {
+      await openPages(page, size, scheme);
+      const label = `${size.width}x${size.height} ${scheme}`;
+      await expect(page.locator('.atm-home')).toHaveAttribute('data-art', 'apart');
+      await expectPagesFit(page, label, 3);
+      // The art stays on top, above whichever page is showing.
+      const { art, tiles, viewport } = await pageBoxes(page, 2);
+      expect(inView(art!, viewport), label).toBe(true);
+      for (const { box } of tiles) expect(box.top, label).toBeGreaterThanOrEqual(art!.bottom);
+    }
+  });
+
+  test(`pages_before_the_forecast_fit (${scheme})`, async ({ page, context }) => {
+    await mockServices(context, { weather: 'error' });
+    await page.emulateMedia({ colorScheme: scheme });
+    for (const size of [
+      { width: 360, height: 640 },
+      { width: 820, height: 1180 },
+    ]) {
+      await page.setViewportSize(size);
+      await page.goto('/');
+      await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+      const label = `${size.width}x${size.height} ${scheme}`;
+      await expect(pager(page), label).toHaveCount(0);
+      const fit = await measure(page);
+      expect(fit.scroll.height, label).toBeLessThanOrEqual(fit.scroll.clientHeight);
+      expect(fit.clipped, label).toEqual([]);
+      const { art, attribution, viewport } = await pageBoxes(page, 0);
+      expect(inView(art!, viewport) && inView(attribution!, viewport), label).toBe(true);
+    }
+  });
+}
+
+test('every_reading_reachable_by_buttons_and_keyboard', async ({ page, context }) => {
+  await mockServices(context);
+  // Full motion: the buttons scroll smoothly.
+  await open(page, { width: 390, height: 844 }, 'light');
+  const titles = await page.locator('.atm-card h2').allTextContents();
+  expect(titles).toHaveLength(11);
+  const live = pager(page).locator('[aria-live="polite"]');
+  await expect(live).toHaveText('Page 1 of 4: Now');
+
+  // Next, by keyboard alone, through every page; each reading is on screen on one of them.
+  const seen = new Set<string>();
+  const next = pager(page).getByRole('button', { name: 'Next page' });
+  await next.focus();
+  for (let k = 0; k < 4; k++) {
+    if (k > 0) await page.keyboard.press('Enter');
+    expect(await restingPage(page)).toBe(k);
+    await expect(live).toHaveText(new RegExp(`^Page ${k + 1} of 4: `));
+    const visible = await page.$$eval('.atm-card h2', (els) =>
+      els.filter((el) => {
+        const r = el.closest('.atm-card')!.getBoundingClientRect();
+        return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight;
+      }).map((el) => el.textContent ?? ''),
+    );
+    for (const title of visible) seen.add(title);
+  }
+  expect([...seen].sort()).toEqual([...titles].sort());
+  // Next on the last page stays put, and says it cannot go on.
+  await expect(next).toHaveAttribute('aria-disabled', 'true');
+  await page.keyboard.press('Enter');
+  expect(await restingPage(page)).toBe(3);
+  // Previous goes back one.
+  await pager(page).getByRole('button', { name: 'Previous page' }).click();
+  expect(await restingPage(page)).toBe(2);
+
+  // Tab through everything from the top: focus is never left on something off screen.
+  await page.reload();
+  await expect(page.locator('.atm-card')).toHaveCount(11);
+  expect(await restingPage(page)).toBe(0);
+  const reached: string[] = [];
+  for (let i = 0; i < 24; i++) {
+    await page.keyboard.press('Tab');
+    await page.waitForTimeout(250);
+    const focus = await page.evaluate(() => {
+      const el = document.activeElement!;
+      const r = el.getBoundingClientRect();
+      return { name: `${el.tagName} ${el.getAttribute('aria-label') ?? el.textContent?.slice(0, 20)}`, on: r.left >= -1 && r.right <= innerWidth + 1 && r.top >= -1 && r.bottom <= innerHeight + 1, body: el === document.body };
+    });
+    if (focus.body) break;
+    reached.push(focus.name);
+    expect(focus.on, `focus on ${focus.name} is off screen`).toBe(true);
+  }
+  // The hourly strip, on page 2, was among them.
+  expect(reached.some((name) => /scrolls sideways/i.test(name)), reached.join(', ')).toBe(true);
+});
+
+test('rotate_on_last_page_keeps_it_valid', async ({ page, context }) => {
+  await mockServices(context);
+  for (const [narrow, wide, last] of [
+    [{ width: 390, height: 844 }, { width: 1366, height: 650 }, 3],
+    [{ width: 820, height: 1180 }, { width: 1180, height: 820 }, 2],
+  ] as const) {
+    const label = `${narrow.width}x${narrow.height}`;
+    await openPages(page, narrow, 'light');
+    await goTo(page, last);
+    await pager(page).getByRole('button', { name: 'Next page' }).focus();
+    await page.setViewportSize(wide);
+    await expect(page.locator('.atm-home')).toHaveAttribute('data-layout', 'grid');
+    await page.waitForTimeout(300);
+    const grid = await measure(page);
+    expect(grid.scroll.height, `${label} to grid`).toBeLessThanOrEqual(grid.scroll.clientHeight);
+    expectNoClippingOrOverlap(grid, `${label} to grid`);
+    await page.setViewportSize(narrow);
+    await expect(page.locator('.atm-home')).toHaveAttribute('data-layout', 'pages');
+    // Back on the same page, with its tiles on screen and the indicator right.
+    expect(await restingPage(page), label).toBe(last);
+    await expect(dots(page).nth(last)).toHaveAttribute('aria-current', 'true');
+    const boxes = await pageBoxes(page, last);
+    for (const { id, box } of boxes.tiles) expect(inView(box, boxes.viewport), `${label}: ${id}`).toBe(true);
+    expect((await measure(page)).clipped, label).toEqual([]);
+    // Focus is on screen, or back at the start of the page.
+    const focus = await page.evaluate(() => {
+      const r = document.activeElement!.getBoundingClientRect();
+      return document.activeElement === document.body || (r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight);
+    });
+    expect(focus, label).toBe(true);
+  }
+});
+
+test('landscape_phone_scrolls_without_clipping', async ({ page, context }) => {
+  await mockServices(context);
+  for (const scheme of ['light', 'dark'] as const) {
+    for (const [size, text] of [
+      [{ width: 844, height: 390 }, null],
+      [{ width: 390, height: 844 }, '150%'],
+      [{ width: 360, height: 640 }, '150%'],
+    ] as const) {
+      await openPages(page, size, scheme);
+      if (text) {
+        await page.addStyleTag({ content: `html { font-size: ${text} !important; }` });
+        await page.waitForTimeout(300);
+      }
+      const label = `${size.width}x${size.height} ${scheme}${text ? `, text at ${text}` : ''}`;
+      const fit = await measure(page);
+      expect(fit.scroll.width, label).toBeLessThanOrEqual(fit.scroll.clientWidth);
+      expectNoClippingOrOverlap(fit, label);
+      for (let k = 0; k < 4; k++) {
+        await goTo(page, k);
+        const boxes = await pageBoxes(page, k);
+        // Sideways each page fits; downwards the page may scroll, and the attribution is there at the end.
+        for (const { id, box } of boxes.tiles) {
+          expect(box.left >= 0 && box.right <= boxes.viewport.width, `${label}, page ${k + 1}: ${id}`).toBe(true);
+        }
+        expect((await measure(page)).clipped, `${label}, page ${k + 1}`).toEqual([]);
+      }
+      await page.locator('.atm-footer').scrollIntoViewIfNeeded();
+      const { attribution, viewport } = await pageBoxes(page, 3);
+      expect(inView(attribution!, viewport), label).toBe(true);
+    }
+  }
+});
+
+test('long_and_missing_values_fit_on_phone_pages', async ({ browser }) => {
+  for (const [label, mock, expected] of HARD_CASES) {
+    const context = await browser.newContext({ viewport: { width: 360, height: 640 }, colorScheme: 'dark', reducedMotion: 'reduce' });
+    await context.grantPermissions(['geolocation']);
+    await context.setGeolocation({ latitude: 48.8584, longitude: 2.2945 });
+    await context.addInitScript(() => localStorage.setItem('atmos.settings', JSON.stringify({ units: 'imperial', motion: 'auto' })));
+    await mockServices(context, mock);
+    const page = await context.newPage();
+    await page.goto('/');
+    await expect(page.locator('.atm-card')).toHaveCount(11);
+    await expect(page.locator('main')).toContainText(expected);
+    const fit = await measure(page);
+    expect(fit.scroll.width, label).toBeLessThanOrEqual(fit.scroll.clientWidth);
+    expect(fit.scroll.height, label).toBeLessThanOrEqual(fit.scroll.clientHeight);
+    expectNoClippingOrOverlap(fit, label);
+    for (let k = 0; k < 4; k++) {
+      await goTo(page, k);
+      expect((await measure(page)).clipped, `${label}, page ${k + 1}`).toEqual([]);
+    }
+    await context.close();
+  }
+});

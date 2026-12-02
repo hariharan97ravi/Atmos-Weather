@@ -349,3 +349,85 @@ for (const scheme of ['light', 'dark'] as const) {
     await context.close();
   });
 }
+
+const TASK6 = '../.superpowers/sdd/2026-12-01-atmos-redesign/shots/task6';
+const TASK6_SIZES = [
+  { width: 360, height: 640 },
+  { width: 390, height: 844 },
+  { width: 412, height: 915 },
+  { width: 820, height: 1180 },
+  { width: 844, height: 390 },
+];
+
+/** Shows page k by its dot, once the scroller rests there. */
+async function showPage(page: Page, k: number) {
+  const dot = page.getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: /^Page / }).nth(k);
+  await dot.click();
+  await expect(dot).toHaveAttribute('aria-current', 'true');
+  await page.waitForTimeout(400);
+}
+
+for (const size of TASK6_SIZES) {
+  for (const scheme of ['light', 'dark'] as const) {
+    test(`task6 ${size.width}x${size.height} ${scheme}`, async ({ browser }) => {
+      const { context, page } = await open(browser, size, scheme, {});
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.goto('/');
+      await expect(page.locator('.atm-card')).toHaveCount(11);
+      await settle(page);
+      const count = await page.getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: /^Page / }).count();
+      // A portrait tablet shows the art above three pages; number them as the phone does.
+      const first = count === 3 ? 2 : 1;
+      for (let k = 0; k < count; k++) {
+        await showPage(page, k);
+        await page.screenshot({ path: `${TASK6}/${size.width}x${size.height}-page${k + first}-${scheme}.png`, fullPage: true });
+      }
+      await context.close();
+    });
+  }
+}
+
+for (const scheme of ['light', 'dark'] as const) {
+  test(`task6 fold ${scheme}`, async ({ browser }) => {
+    const { context, page } = await open(browser, { width: 1114, height: 705 }, scheme, {});
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const cdp = await context.newCDPSession(page);
+    await cdp.send('Emulation.setDeviceMetricsOverride', {
+      width: 1114,
+      height: 705,
+      deviceScaleFactor: 1,
+      mobile: false,
+      displayFeature: { orientation: 'vertical', offset: 540, maskLength: 34 },
+    });
+    await page.goto('/');
+    await expect(page.locator('.atm-home')).toHaveAttribute('data-layout', 'fold');
+    await settle(page);
+    for (let k = 0; k < 3; k++) {
+      await showPage(page, k);
+      // Straight from the browser: page.screenshot() resets the emulated metrics, and with them the fold.
+      const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' });
+      await writeFile(`${TASK6}/1114x705-fold-page${k + 2}-${scheme}.png`, Uint8Array.from(atob(data), (c) => c.charCodeAt(0)));
+    }
+    await context.close();
+  });
+
+  for (const state of ['loading', 'error', 'no-place'] as const) {
+    test(`task6 ${state} ${scheme}`, async ({ browser }) => {
+      const { context, page } = await open(browser, { width: 390, height: 844 }, scheme, state === 'error' ? { weather: 'error' } : {});
+      if (state === 'loading') await context.route('https://api.example.com/api/v1/weather**', () => undefined);
+      if (state === 'no-place') {
+        await context.clearPermissions();
+        await page.addInitScript(() => {
+          navigator.geolocation.getCurrentPosition = (_ok, fail) =>
+            fail?.({ code: 1, message: 'denied', PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3 } as GeolocationPositionError);
+        });
+      }
+      await page.goto('/');
+      if (state === 'no-place') await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+      await expect(page.locator('.atm-hero-message')).toBeVisible();
+      await settle(page);
+      await page.screenshot({ path: `${TASK6}/390x844-page1-${state}-${scheme}.png` });
+      await context.close();
+    });
+  }
+}

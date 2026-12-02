@@ -1,9 +1,9 @@
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { Credits } from '../../components/Credits';
 import { layoutFor } from '../../lib/layout';
-import { Dashboard, TILE_IDS, type TileId } from '../Dashboard';
+import { Dashboard, PHONE_PAGES, TILE_IDS, type TileId } from '../Dashboard';
 import css from '../dashboard.css?raw';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -61,17 +61,146 @@ test('test_empty_tiles_are_left_out', () => {
 
 test('test_fold_keeps_tiles_off_the_fold', () => {
   const { container } = render(<Dashboard layout="fold" tiles={tiles} footer={<p>Footer</p>} />);
-  expect(container.firstElementChild!.getAttribute('data-layout')).toBe('fold');
+  const root = container.firstElementChild!;
+  expect(root.getAttribute('data-layout')).toBe('fold');
   // Each column is exactly one segment wide, and the gap between them is the hinge.
   const split = css.match(/@media \(horizontal-viewport-segments: 2\) \{([\s\S]*?)\n\}/)?.[1] ?? '';
   expect(split).toMatch(/grid-template-columns:\s*env\(viewport-segment-width 0 0\)\s+env\(viewport-segment-width 1 0\)/);
   expect(split).toMatch(/column-gap:\s*calc\(env\(viewport-segment-left 1 0\) - env\(viewport-segment-right 0 0\)\)/);
-  // The art alone fills the first segment; every other tile and the footer sit in the second.
+  // The art alone fills the first segment; the swipe pages, their buttons and the footer sit in the second.
   const rows = [...split.matchAll(/"([^"]+)"/g)].map((row) => row[1]!.trim().split(/\s+/));
   expect(rows.length).toBeGreaterThan(0);
   for (const row of rows) expect(row).toHaveLength(2);
   expect(rows.every(([first]) => first === 'art')).toBe(true);
-  expect(rows.map(([, second]) => second)).toEqual([...TILE_IDS.filter((id) => id !== 'art'), 'footer']);
+  expect(rows.map(([, second]) => second)).toEqual(['pages', 'pager', 'footer']);
+  // The art is outside the pages; the three tile pages swipe beside it.
+  expect(root.querySelector(':scope > [data-tile="art"]')).not.toBeNull();
+  expect(pageTiles(root)).toEqual(PHONE_PAGES.slice(1));
+});
+
+test('test_phone_pages_hold_every_tile_once', () => {
+  expect(PHONE_PAGES).toEqual([['art'], ['hourly', 'wind', 'uv', 'humidity'], ['daily'], ['air', 'sun', 'rainFeels', 'visPressure']]);
+  expect([...PHONE_PAGES.flat()].sort()).toEqual([...TILE_IDS].sort());
+});
+
+/** The tile ids on each swipe page, in order. */
+const pageTiles = (root: Element) =>
+  [...root.querySelectorAll('.atm-pages > .atm-page')].map((page) =>
+    [...page.querySelectorAll(':scope > [data-tile]')].map((tile) => tile.getAttribute('data-tile')),
+  );
+
+/** Phone or portrait tablet, by the media query that puts the art above the pages. */
+function stubScreen(tallTablet: boolean) {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: tallTablet && query === '(min-width: 600px) and (orientation: portrait)',
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
+}
+
+/** The scroller as the browser would size it: each page one width wide. */
+function sized(root: Element, width = 360) {
+  const scroller = root.querySelector<HTMLElement>('.atm-pages')!;
+  Object.defineProperty(scroller, 'clientWidth', { configurable: true, value: width });
+  const scrollTo = vi.fn((options: ScrollToOptions) => (scroller.scrollLeft = options.left ?? 0));
+  scroller.scrollTo = scrollTo as unknown as typeof scroller.scrollTo;
+  return { scroller, scrollTo };
+}
+
+const current = () => screen.getAllByRole('button', { name: /^Page / }).findIndex((dot) => dot.getAttribute('aria-current') === 'true');
+
+test('test_phone_swipes_through_four_pages', async () => {
+  stubScreen(false);
+  const { container } = render(
+    <Dashboard layout="pages" tiles={{ ...tiles, daily: <section className="atm-card"><button type="button">Day</button></section> }} footer={<p>Footer</p>} />,
+  );
+  const root = container.firstElementChild!;
+  expect(root.getAttribute('data-layout')).toBe('pages');
+  // The art is the first page; nothing sits outside the pages but their buttons and the footer.
+  expect(pageTiles(root)).toEqual(PHONE_PAGES);
+  expect(root.querySelector(':scope > [data-tile]')).toBeNull();
+  // One attribution footer for every page, outside the swiping part, so it is always on screen.
+  expect(screen.getAllByText('Footer')).toHaveLength(1);
+  expect(screen.getByText('Footer').closest('.atm-pages')).toBeNull();
+
+  const nav = screen.getByRole('navigation', { name: 'Pages' });
+  const dots = within(nav).getAllByRole('button', { name: /^Page / });
+  expect(dots.map((dot) => dot.getAttribute('aria-label'))).toEqual([
+    'Page 1 of 4: Now',
+    'Page 2 of 4: Hourly, wind, UV and humidity',
+    'Page 3 of 4: 10 days',
+    'Page 4 of 4: Air, sun, rain, feels like, visibility and pressure',
+  ]);
+  expect(current()).toBe(0);
+  const previous = within(nav).getByRole('button', { name: 'Previous page' });
+  const next = within(nav).getByRole('button', { name: 'Next page' });
+  expect(previous.getAttribute('aria-disabled')).toBe('true');
+  const live = nav.querySelector('[aria-live="polite"]')!;
+  expect(live.textContent).toBe('Page 1 of 4: Now');
+
+  const { scroller, scrollTo } = sized(root);
+  fireEvent.click(next);
+  expect(scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ left: 360 }));
+  expect(current()).toBe(1);
+  expect(live.textContent).toBe('Page 2 of 4: Hourly, wind, UV and humidity');
+  expect(previous.getAttribute('aria-disabled')).toBe('false');
+
+  fireEvent.click(dots[3]!);
+  expect(scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ left: 1080 }));
+  expect(next.getAttribute('aria-disabled')).toBe('true');
+  // Next on the last page goes nowhere.
+  fireEvent.click(next);
+  expect(scrollTo).toHaveBeenCalledTimes(2);
+
+  // A swipe: the indicator follows once the scrolling stops.
+  scroller.scrollLeft = 720;
+  fireEvent.scroll(scroller);
+  await waitFor(() => expect(current()).toBe(2));
+  expect(live.textContent).toBe('Page 3 of 4: 10 days');
+
+  // Focus on another page brings that page into view at once.
+  fireEvent.click(dots[0]!);
+  act(() => screen.getByRole('button', { name: 'Day' }).focus());
+  expect(scroller.scrollLeft).toBe(720);
+  expect(current()).toBe(2);
+});
+
+test('test_portrait_tablet_keeps_the_art_above_three_pages', () => {
+  stubScreen(true);
+  const { container } = render(<Dashboard layout="pages" tiles={tiles} footer={<p>Footer</p>} />);
+  const root = container.firstElementChild!;
+  expect(root.getAttribute('data-art')).toBe('apart');
+  expect(root.querySelector(':scope > [data-tile="art"]')).not.toBeNull();
+  expect(pageTiles(root)).toEqual(PHONE_PAGES.slice(1));
+  expect(screen.getAllByRole('button', { name: /^Page / })).toHaveLength(3);
+});
+
+test('test_pages_before_the_forecast_are_just_the_art', () => {
+  stubScreen(false);
+  const empty = Object.fromEntries(TILE_IDS.map((id) => [id, id === 'art' ? tiles.art : null])) as Record<TileId, ReactNode>;
+  const { container } = render(<Dashboard layout="pages" tiles={empty} footer={<p>Footer</p>} />);
+  // No empty pages to swipe to, so no page buttons.
+  expect(pageTiles(container.firstElementChild!)).toEqual([['art']]);
+  expect(screen.queryByRole('navigation', { name: 'Pages' })).toBeNull();
+  expect(screen.getByText('Footer')).toBeTruthy();
+});
+
+test('test_layout_change_keeps_a_shown_page', () => {
+  stubScreen(false);
+  const footer = <p>Footer</p>;
+  const { container, rerender } = render(<Dashboard layout="pages" tiles={tiles} footer={footer} />);
+  sized(container.firstElementChild!);
+  fireEvent.click(screen.getByRole('button', { name: /^Page 4 / }));
+  // To the grid and back: still the last page.
+  rerender(<Dashboard layout="grid" tiles={tiles} footer={footer} />);
+  expect(screen.queryByRole('navigation', { name: 'Pages' })).toBeNull();
+  rerender(<Dashboard layout="pages" tiles={tiles} footer={footer} />);
+  expect(current()).toBe(3);
+  // Fewer pages (the forecast is reloading): the index is clamped to a page that exists.
+  const fewer = { ...tiles, air: null, sun: null, rainFeels: null, visPressure: null };
+  rerender(<Dashboard layout="pages" tiles={fewer} footer={footer} />);
+  expect(screen.getAllByRole('button', { name: /^Page / })).toHaveLength(3);
+  expect(current()).toBe(2);
 });
 
 test('test_credits_include_open_meteo_attribution', () => {
