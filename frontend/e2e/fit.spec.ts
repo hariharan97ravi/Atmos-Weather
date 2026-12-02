@@ -1,6 +1,6 @@
 /** The grid layout fits the screen with no page scroll, and never clips or overlaps tile content to get there. */
 import { expect, test, type Page } from '@playwright/test';
-import { forecast, mockServices, type MockOptions } from './mock';
+import { forecast, mockServices, TEST_NOW, type MockOptions } from './mock';
 
 const SIZES = [
   { width: 1024, height: 620 },
@@ -769,6 +769,51 @@ test('long_and_missing_values_fit_on_phone_pages', async ({ browser }) => {
     for (let k = 0; k < 4; k++) {
       await goTo(page, k);
       expect((await measure(page)).clipped, `${label}, page ${k + 1}`).toEqual([]);
+    }
+    await context.close();
+  }
+});
+
+/** Paris times across the mocked day (sunrise 07:00, sunset 20:00): every position of the sun on its arc. */
+const SUN_TIMES = ['07:00', '09:00', '12:00', '15:00', '19:00', '20:30'];
+
+test('every_tile_fits_at_every_time_of_day', async ({ browser }) => {
+  test.setTimeout(180_000);
+  expect(new Date(TEST_NOW).toISOString().slice(0, 10)).toBe('2026-12-02');
+  for (const time of SUN_TIMES) {
+    // Paris is UTC+1 on the test date.
+    const [h, m] = time.split(':').map(Number);
+    const now = Date.parse('2026-12-02T00:00:00Z') + ((h! - 1) * 60 + m!) * 60_000;
+    // Reduced motion: every picture is drawn at its final place at once, so there is nothing to wait for.
+    const context = await browser.newContext({ reducedMotion: 'reduce' });
+    await mockServices(context, { now });
+    const page = await context.newPage();
+    for (const scheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
+      for (const size of [
+        { width: 1024, height: 620 },
+        { width: 1366, height: 650 },
+        { width: 1920, height: 960 },
+      ]) {
+        const label = `${time} Paris, ${size.width}x${size.height} ${scheme}`;
+        await page.setViewportSize(size);
+        await page.goto('/');
+        await expect(page.locator('.atm-card')).toHaveCount(11);
+        await expect(page.locator('.atm-home')).toHaveAttribute('data-layout', 'grid');
+        const fit = await measure(page);
+        expect(fit.scroll.height, label).toBeLessThanOrEqual(fit.scroll.clientHeight);
+        expectNoClippingOrOverlap(fit, label);
+      }
+      // The phone's page with the sun on it.
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto('/');
+      await expect(page.locator('.atm-home')).toHaveAttribute('data-layout', 'pages');
+      await expect(page.locator('.atm-card')).toHaveCount(11);
+      const k = await page.evaluate(() =>
+        [...document.querySelectorAll('.atm-pages > .atm-page')].findIndex((p) => p.querySelector('[data-tile="sun"]')),
+      );
+      await goTo(page, k);
+      expect((await measure(page)).clipped, `${time} Paris, phone page ${k + 1} ${scheme}`).toEqual([]);
     }
     await context.close();
   }

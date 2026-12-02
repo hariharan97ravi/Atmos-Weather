@@ -21,6 +21,16 @@ test.beforeAll(async () => {
   expect(clip.webm.length).toBeGreaterThan(1000);
 });
 
+/**
+ * A fixed motion level. The automatic one is measured from the frame rate after load, and on a slow renderer (CI's
+ * software-rendered Chromium) it settles on the low tier, which rightly shows the poster only and removes the video.
+ */
+test.beforeEach(async ({ context }) => {
+  await context.addInitScript(() => {
+    if (!localStorage.getItem('atmos.settings')) localStorage.setItem('atmos.settings', JSON.stringify({ units: 'auto', motion: 'high' }));
+  });
+});
+
 const art = (page: Page) => page.locator('.atm-art-media');
 const video = (page: Page) => art(page).locator('video');
 

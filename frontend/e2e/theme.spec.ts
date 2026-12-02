@@ -103,6 +103,8 @@ async function textSizes(browser: import('@playwright/test').Browser, size: { wi
 }
 
 test('text_grows_with_browser_zoom_and_default_font_size', async ({ browser }) => {
+  // Twelve page loads.
+  test.setTimeout(120_000);
   for (const size of [
     { width: 1920, height: 960 },
     { width: 1366, height: 650 },

@@ -244,29 +244,31 @@
   to { transform: translate(7px, -3px); }
 }
 
-/* Sun arc: drawn at any size, about twice as wide as tall, with the horizon through the arc's middle. */
+/*
+ * Sun arc, drawn at any size: a half circle over the horizon, with a margin round it as big as the sun, so the sun
+ * stays inside the box at every point of its path. The sun hangs off a zero-size pivot at the arc's centre and the
+ * pivot turns, so no rotated box ever reaches past the drawing (a long rotated arm would, and the tile would overflow).
+ */
 .atm-graphic > .atm-sky {
-  width: min(100cqw, 180cqh);
-  height: auto;
-  aspect-ratio: 116 / 64;
+  --atm-sky-width: min(100cqw, calc(200cqh - 20px));
+  width: var(--atm-sky-width);
+  height: calc(var(--atm-sky-width) / 2 + 10px);
   place-self: end center;
 }
 .atm-arc {
   position: absolute;
-  top: 9.4%;
-  left: 5.2%;
-  width: 89.6%;
-  height: 81.2%;
+  inset: 10px;
   border: 2px dashed var(--atm-ink-soft);
   border-bottom: 0;
   border-radius: 50% 50% 0 0 / 100% 100% 0 0;
   opacity: 0.45;
 }
-.atm-sun-arm { position: absolute; top: 90.6%; left: 6%; width: 88%; height: 0; transform-origin: 50% 0; }
+.atm-sun-arm { position: absolute; top: calc(100% - 10px); left: 50%; width: 0; height: 0; }
 .atm-sun-dot {
   position: absolute;
   top: -8px;
-  left: -8px;
+  /* The arc's radius to the left of the pivot: sunrise, before the pivot turns. */
+  left: calc((var(--atm-sky-width) - 20px) / -2 - 8px);
   width: 16px;
   height: 16px;
   border-radius: 50%;
@@ -275,7 +277,7 @@
 }
 /* At night it waits on the horizon, unlit. */
 .atm-sun-dot[data-up='false'] { background: var(--atm-ink-soft); box-shadow: none; }
-.atm-horizon { position: absolute; top: 90.6%; right: 0; left: 0; height: 1px; background: var(--atm-ink-soft); opacity: 0.5; }
+.atm-horizon { position: absolute; top: calc(100% - 10px); right: 0; left: 0; height: 1px; background: var(--atm-ink-soft); opacity: 0.5; }
 
 /* Visibility */
 .atm-view { overflow: hidden; border-radius: 14px; background: var(--atm-track); isolation: isolate; }
