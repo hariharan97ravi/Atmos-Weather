@@ -423,6 +423,36 @@ for (const [label, mock, expected] of HARD_CASES) {
   });
 }
 
+/**
+ * A visitor's fallback font can be much wider than ours (DejaVu Sans on a Linux runner, Verdana on Windows).
+ * The same checks run with a wide font forced on, plus a little letter-spacing so the width does not depend on which one is installed.
+ */
+const WIDE_FONT = '* { font-family: "DejaVu Sans", Verdana, sans-serif !important; letter-spacing: 0.02em !important; }';
+for (const [label, mock] of [
+  ['long name', { placeName: LONG_NAME, air: { aqi: 180, main_pollutant: 'pm10' } }],
+  ['longest air label', { placeName: LONG_NAME, air: { aqi: 130, main_pollutant: 'pm2_5' } }],
+] as [string, MockOptions][]) {
+  test(`wide_font_fits: ${label}`, async ({ page, context }) => {
+    await mockServices(context, mock);
+    for (const [size, zoom] of [
+      [{ width: 1024, height: 620 }, ''],
+      [{ width: 1440, height: 780 }, ''],
+      [{ width: 1024, height: 620 }, 'html { font-size: 150% !important; }'],
+    ] as const) {
+      const where = `wide font ${label} at ${size.width}x${size.height}${zoom ? ' text 150%' : ''}`;
+      await page.setViewportSize(size);
+      await page.goto('/');
+      await expect(page.locator('.atm-card')).toHaveCount(11);
+      await page.addStyleTag({ content: WIDE_FONT + zoom });
+      await page.waitForTimeout(1600);
+      const fit = await measure(page);
+      expect(fit.scroll.width, where).toBeLessThanOrEqual(fit.scroll.clientWidth);
+      if (!zoom) expect(fit.scroll.height, where).toBeLessThanOrEqual(fit.scroll.clientHeight);
+      expectNoClippingOrOverlap(fit, where);
+    }
+  });
+}
+
 test('hourly_strip_scrolls_inside_its_tile_by_keyboard', async ({ page, context }) => {
   await mockServices(context);
   for (const scheme of ['light', 'dark'] as const) {

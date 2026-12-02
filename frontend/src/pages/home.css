@@ -86,6 +86,10 @@ body {
   letter-spacing: -0.01em;
   line-height: 1.2;
   overflow-wrap: anywhere;
+  /* Start-aligned in a box that shrinks to its text and centres: a centred last line pushes the ellipsis past the box in a wide font. */
+  width: fit-content;
+  margin-inline: auto;
+  text-align: start;
   /* Two lines, then an ellipsis: the full name stays in the heading's text and title. */
   display: -webkit-box;
   overflow: hidden;

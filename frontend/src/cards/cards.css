@@ -51,7 +51,8 @@
   text-align: center;
 }
 
-.atm-card:is([data-shape='round'], [data-shape='pill']) > h2 { justify-content: center; }
+/* A wide font or large text can make the title wider than the shape: its icon then moves above the word. */
+.atm-card:is([data-shape='round'], [data-shape='pill']) > h2 { justify-content: center; flex-wrap: wrap; max-width: 100%; }
 
 /* Round and pill pictures fill the outline itself. */
 .atm-card:is([data-shape='round'], [data-shape='pill']) > .atm-graphic {

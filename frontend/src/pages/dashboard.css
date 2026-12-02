@@ -176,8 +176,9 @@
 .atm-home[data-layout='grid'] .atm-toolbar { min-height: 44px; }
 .atm-home[data-layout='grid'] .atm-chip { line-height: 1.35; }
 .atm-home[data-layout='grid'] .atm-hero-place { line-height: 1.35; }
-/* Partly the panel's size (it must fit the art column), so zoom enlarges it a little less than other text. */
-.atm-home[data-layout='grid'] .atm-hero-temp { font-size: clamp(4.5rem, 3.5rem + 5vh, min(8.5rem, 6vw + 1rem)); line-height: 1.35; }
+/* Partly the panel's size (it must fit the art column), so zoom enlarges it a little less than other text. The cqw cap keeps a wide font's digits inside a narrow art tile. */
+.atm-home[data-layout='grid'] [data-tile='art'] { container-type: inline-size; }
+.atm-home[data-layout='grid'] .atm-hero-temp { font-size: min(clamp(4.5rem, 3.5rem + 5vh, min(8.5rem, 6vw + 1rem)), 38cqw); line-height: 1.35; }
 
 /*
  * Swipe pages ('pages' below 1024px wide, and 'fold'). A column of the pages, their buttons and the footer; the
