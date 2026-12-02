@@ -1,0 +1,22 @@
+# Build context is the repo root so .dockerignore (at the root) applies.
+services:
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    image: atmos-api:local
+    env_file:
+      - path: .env
+        required: false # not needed to build; production needs ORIGIN_SECRET at run time
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    # One replica only: rate limits, cache and upstream budgets live in process memory.
+    deploy:
+      replicas: 1
