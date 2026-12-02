@@ -1,4 +1,4 @@
-from typing import Self
+from typing import Literal, Self
 from urllib.parse import urlsplit
 
 from pydantic import Field, field_validator, model_validator
@@ -11,7 +11,7 @@ class Settings(BaseSettings):
     # A mispasted secret must not reach the startup traceback.
     model_config = SettingsConfigDict(hide_input_in_errors=True)
 
-    app_env: str = "development"
+    app_env: Literal["development", "production"] = "development"
 
     # 0 is allowed for TTLs and the cooldown (tests use it); a limit of 0 is not.
     forecast_ttl_s: int = Field(default=1800, ge=0)
@@ -44,10 +44,10 @@ class Settings(BaseSettings):
     upstream_air_quality_url: str | None = None
     upstream_search_url: str | None = None
 
-    @field_validator("app_env")
+    @field_validator("app_env", mode="before")
     @classmethod
-    def _normalize_env(cls, env: str) -> str:
-        return env.strip().lower()
+    def _normalize_env(cls, env: object) -> object:
+        return env.strip().lower() if isinstance(env, str) else env
 
     @field_validator(
         "origin_secret",

@@ -49,7 +49,7 @@ Nothing here is hidden. Each is a decision for the owner or a check to do after 
 **Repository**
 - The `.venv` folder (1,031 files, no known secret) is in the second commit, `9f646fc`, and was removed in the third. Removing it from history rewrites that commit and changes the ID of every later one. Decide **before the first push** (`docs/DEPLOY.md` section 1).
 - Every commit records the author's personal email address, which becomes public after a push to a public repository. Same decision, same section.
-- Commit trailers: 47 say `Claude Sonnet 5.5`, 2 say `Claude Opus 5.5`, the first 2 have none.
+- Commit trailers: most say `Claude Sonnet 5.5`, 2 say `Claude Opus 5.5`, the first 2 have none.
 - CI has never run on GitHub. Its commands were run locally.
 - **What the secret scan misses** (`scripts/scan_secrets.py`; it scans current tracked files, not history):
   - base64-encoded secrets and other random blobs that are not hex;
