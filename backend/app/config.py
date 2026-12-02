@@ -1,4 +1,6 @@
-from pydantic import Field, field_validator
+from typing import Self
+
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -30,15 +32,31 @@ class Settings(BaseSettings):
     origin_secret: str | None = Field(default=None, repr=False)
     allowed_origins: list[str] = ["http://localhost:5173"]
 
+    # Every /api/ request gets a 503 and /ready fails; /health stays up.
+    maintenance_mode: bool = False
+    # Sentry stays off without it. Kept out of repr like the origin secret.
+    sentry_dsn: str | None = Field(default=None, repr=False)
+
+    # Local load tests point these at a mock upstream. Refused in production.
+    upstream_forecast_url: str | None = None
+    upstream_air_quality_url: str | None = None
+    upstream_search_url: str | None = None
+
     @field_validator("app_env")
     @classmethod
     def _normalize_env(cls, env: str) -> str:
         return env.strip().lower()
 
-    @field_validator("origin_secret")
+    @field_validator(
+        "origin_secret",
+        "sentry_dsn",
+        "upstream_forecast_url",
+        "upstream_air_quality_url",
+        "upstream_search_url",
+    )
     @classmethod
-    def _strip_secret(cls, secret: str | None) -> str | None:
-        return (secret or "").strip() or None
+    def _blank_is_none(cls, value: str | None) -> str | None:
+        return (value or "").strip() or None
 
     @field_validator("allowed_origins")
     @classmethod
@@ -46,3 +64,16 @@ class Settings(BaseSettings):
         if any("*" in origin for origin in origins):
             raise ValueError("list each allowed origin exactly; '*' is not allowed")
         return origins
+
+    @model_validator(mode="after")
+    def _no_upstream_override_in_production(self) -> Self:
+        if self.app_env == "production":
+            for name in (
+                "upstream_forecast_url",
+                "upstream_air_quality_url",
+                "upstream_search_url",
+            ):
+                if getattr(self, name) is not None:
+                    # Names the variable, never its value.
+                    raise ValueError(f"{name.upper()} must not be set in production")
+        return self

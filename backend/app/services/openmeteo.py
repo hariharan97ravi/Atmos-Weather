@@ -90,10 +90,17 @@ class OpenMeteoClient:
         http: httpx.AsyncClient,
         budget: CallBudget,
         search_budget: CallBudget | None = None,
+        forecast_url: str | None = None,
+        air_quality_url: str | None = None,
+        search_url: str | None = None,
     ) -> None:
         self._http = http
         self._budget = budget
         self._search_budget = search_budget
+        # Overrides exist for local load tests; config refuses them in production.
+        self._forecast_url = forecast_url or FORECAST_URL
+        self._air_quality_url = air_quality_url or AIR_QUALITY_URL
+        self._search_url = search_url or SEARCH_URL
 
     async def forecast(self, lat: float, lon: float, units: Units) -> dict[str, Any]:
         params: dict[str, str | int | float] = {
@@ -113,7 +120,7 @@ class OpenMeteoClient:
                 "wind_speed_unit": "mph",
                 "precipitation_unit": "inch",
             }
-        return await self._get("forecast", FORECAST_URL, params)
+        return await self._get("forecast", self._forecast_url, params)
 
     async def air_quality(self, lat: float, lon: float) -> dict[str, Any]:
         params: dict[str, str | int | float] = {
@@ -121,13 +128,13 @@ class OpenMeteoClient:
             "longitude": lon,
             "current": ",".join(AIR_QUALITY_FIELDS),
         }
-        return await self._get("air quality", AIR_QUALITY_URL, params)
+        return await self._get("air quality", self._air_quality_url, params)
 
     async def search(self, q: str) -> dict[str, Any]:
         params: dict[str, str | int | float] = {"name": q, "count": 10}
         if self._search_budget is not None:
             self._search_budget.record(_call_cost(params))
-        return await self._get("search", SEARCH_URL, params)
+        return await self._get("search", self._search_url, params)
 
     async def _get(
         self, what: str, url: str, params: dict[str, str | int | float]

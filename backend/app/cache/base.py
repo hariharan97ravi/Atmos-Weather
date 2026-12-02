@@ -20,6 +20,8 @@ def cell_key(lat: float, lon: float, kind: str) -> str:
 class CacheEntry:
     value: Any
     fresh: bool
+    # Whole seconds of freshness left, rounded down; 0 once stale.
+    fresh_for_s: int
 
 
 class Cache(Protocol):

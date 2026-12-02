@@ -33,7 +33,8 @@ class MemoryCache(Cache):
             del self._entries[key]
             return None
         self._entries.move_to_end(key)
-        return CacheEntry(value, fresh=now < fresh_until)
+        fresh_for_s = int(fresh_until - now) if now < fresh_until else 0
+        return CacheEntry(value, fresh=now < fresh_until, fresh_for_s=fresh_for_s)
 
     async def set(self, key: str, value: Any, ttl_s: int, stale_ttl_s: int) -> None:
         fresh_until = self._clock() + ttl_s

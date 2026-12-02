@@ -1,6 +1,8 @@
 import pytest
+from fastapi import Response
 
 from app.cache.base import CacheEntry, cell_key, round_coord
+from app.cache.headers import set_cache_control
 from app.cache.memory import MemoryCache
 
 
@@ -50,9 +52,14 @@ async def test_get_returns_fresh_then_stale_then_none() -> None:
     start = clock.now
     await cache.set("k", {"t": 1}, ttl_s=10, stale_ttl_s=20)
 
-    for age, fresh in ((0, True), (9.9, True), (10, False), (29.9, False)):
+    for age, fresh, fresh_for_s in (
+        (0, True, 10),
+        (9.9, True, 0),
+        (10, False, 0),
+        (29.9, False, 0),
+    ):
         clock.now = start + age
-        assert await cache.get("k") == CacheEntry({"t": 1}, fresh), age
+        assert await cache.get("k") == CacheEntry({"t": 1}, fresh, fresh_for_s), age
 
     clock.now = start + 30
     assert await cache.get("k") is None
@@ -81,7 +88,7 @@ async def test_overwrite_refreshes_recency_without_eviction() -> None:
     await cache.set("c", 3, 60, 60)
 
     assert await cache.get("b") is None
-    assert await cache.get("a") == CacheEntry(10, True)
+    assert await cache.get("a") == CacheEntry(10, True, 60)
 
 
 def test_default_max_entries() -> None:
@@ -92,3 +99,70 @@ def test_default_max_entries() -> None:
 def test_rejects_non_positive_max_entries(max_entries: int) -> None:
     with pytest.raises(ValueError):
         MemoryCache(max_entries=max_entries)
+
+
+async def test_fresh_entry_reports_remaining_freshness() -> None:
+    clock = FakeClock()
+    cache = MemoryCache(clock=clock)
+    await cache.set("k", 1, ttl_s=1800, stale_ttl_s=60)
+    clock.now += 1000.4
+    entry = await cache.get("k")
+    # rounded down, so a downstream cache never keeps it past the TTL
+    assert entry == CacheEntry(1, True, 799)
+
+
+def cache_control(fresh_for_s: int, stale: bool) -> str:
+    response = Response()
+    set_cache_control(response, fresh_for_s, stale)
+    return response.headers["cache-control"]
+
+
+def directives(header: str) -> dict[str, int]:
+    pairs = (part.strip().split("=") for part in header.split(",") if "=" in part)
+    return {name: int(value) for name, value in pairs}
+
+
+async def test_header_uses_remaining_freshness_not_ttl() -> None:
+    clock = FakeClock()
+    cache = MemoryCache(clock=clock)
+    await cache.set("k", 1, ttl_s=1800, stale_ttl_s=86400)
+    clock.now += 1000
+    entry = await cache.get("k")
+    assert entry is not None
+    assert cache_control(entry.fresh_for_s, not entry.fresh) == (
+        "public, max-age=800, stale-while-revalidate=60"
+    )
+
+
+def test_header_stale_is_60() -> None:
+    assert cache_control(0, stale=True) == "public, max-age=60"
+    # stale ignores whatever freshness is passed
+    assert cache_control(500, stale=True) == "public, max-age=60"
+
+
+@pytest.mark.parametrize("fresh_for_s", [0, 1, 30, 59, 60, 61, 800, 1800, 86400])
+def test_swr_never_exceeds_60(fresh_for_s: int) -> None:
+    found = directives(cache_control(fresh_for_s, stale=False))
+    assert found["max-age"] == fresh_for_s
+    assert found["stale-while-revalidate"] == min(60, fresh_for_s)
+
+
+@pytest.mark.parametrize("ttl_s", [0, 30, 1800, 86400])
+async def test_total_age_never_exceeds_ttl_plus_60(ttl_s: int) -> None:
+    """Age when served plus what a browser or CDN may add never passes TTL + 60."""
+    clock = FakeClock()
+    cache = MemoryCache(clock=clock)
+    start = clock.now
+    await cache.set("k", 1, ttl_s=ttl_s, stale_ttl_s=60)
+    # an answer just fetched gets its full TTL
+    found = directives(cache_control(ttl_s, stale=False))
+    assert found["max-age"] + found["stale-while-revalidate"] <= ttl_s + 60
+    for age in (0, 0.5, 1, 29.9, 59, 61, 999.7, 1799.99, ttl_s - 0.01, ttl_s / 2):
+        if not 0 <= age < ttl_s:
+            continue
+        clock.now = start + age
+        entry = await cache.get("k")
+        assert entry is not None and entry.fresh
+        found = directives(cache_control(entry.fresh_for_s, stale=False))
+        total = age + found["max-age"] + found["stale-while-revalidate"]
+        assert total <= ttl_s + 60, (ttl_s, age, found)

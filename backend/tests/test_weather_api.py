@@ -70,6 +70,23 @@ def app_state(client: TestClient) -> Any:
     return client.app.state  # type: ignore[attr-defined]
 
 
+class CacheClock:
+    def __init__(self) -> None:
+        self.now = 5000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def freeze_caches(client: TestClient) -> CacheClock:
+    """One fake clock for both caches, so header ages are exact."""
+    clock = CacheClock()
+    weather = app_state(client).weather_service
+    for upstream in (weather._forecast, weather._search):
+        upstream.cache._clock = clock
+    return clock
+
+
 def assert_busy(response: Any, retry_after: int | None = None) -> None:
     assert response.status_code == 503
     body = response.json()
@@ -89,6 +106,7 @@ def test_unmocked_upstream_call_fails_the_test() -> None:
 
 def test_second_request_in_same_cell_hits_cache(forecast: respx.Route) -> None:
     with running() as client:
+        freeze_caches(client)
         first = client.get(WEATHER_URL)
         second = client.get("/api/v1/weather?lat=13.11&lon=80.29")
     assert first.status_code == 200
@@ -97,9 +115,48 @@ def test_second_request_in_same_cell_hits_cache(forecast: respx.Route) -> None:
     assert forecast.call_count == 1
     params = forecast.calls.last.request.url.params
     assert (params["latitude"], params["longitude"]) == ("13.1", "80.3")
-    expected = "public, max-age=1800, stale-while-revalidate=1800"
+    # no time has passed on the cache clock, so both have the full TTL left
+    expected = "public, max-age=1800, stale-while-revalidate=60"
     assert first.headers["cache-control"] == expected
     assert second.headers["cache-control"] == expected
+
+
+@pytest.mark.parametrize(
+    ("path", "url", "ttl_setting", "payload"),
+    [
+        (WEATHER_URL, FORECAST, "forecast_ttl_s", "forecast"),
+        (AIR_URL, AIR, "air_quality_ttl_s", "air_quality"),
+        (f"{SEARCH_PATH}?q=chennai", SEARCH, "search_ttl_s", None),
+    ],
+)
+def test_cache_control_for_fetched_cached_and_stale_answers(
+    path: str,
+    url: str,
+    ttl_setting: str,
+    payload: str | None,
+    upstream: respx.MockRouter,
+) -> None:
+    route = upstream.get(url__startswith=url)
+    route.side_effect = [
+        httpx.Response(200, json=load(payload) if payload else PLACES),
+        httpx.Response(500),
+    ]
+    with running(**{ttl_setting: 1800}, upstream_cooldown_s=0) as client:
+        clock = freeze_caches(client)
+        fetched = client.get(path)
+        clock.now += 1000
+        cached = client.get(path)
+        clock.now += 1000  # past the TTL, and upstream now fails
+        stale = client.get(path)
+    assert route.call_count == 2
+    assert fetched.headers["cache-control"] == (
+        "public, max-age=1800, stale-while-revalidate=60"
+    )
+    assert cached.headers["cache-control"] == (
+        "public, max-age=800, stale-while-revalidate=60"
+    )
+    assert stale.status_code == 200
+    assert stale.headers["cache-control"] == "public, max-age=60"
 
 
 def test_units_are_part_of_cache_key(forecast: respx.Route) -> None:
@@ -164,7 +221,7 @@ def test_air_quality_is_cached_on_rounded_cell(air: respx.Route) -> None:
     assert air.call_count == 1
     assert air.calls.last.request.url.params["latitude"] == "13.1"
     assert first.headers["cache-control"] == (
-        "public, max-age=1800, stale-while-revalidate=1800"
+        "public, max-age=1800, stale-while-revalidate=60"
     )
 
 
@@ -178,7 +235,7 @@ def test_search_strips_and_casefolds_for_cache(search: respx.Route) -> None:
     assert search.call_count == 1
     assert search.calls.last.request.url.params["name"] == "Chennai"
     assert first.headers["cache-control"] == (
-        "public, max-age=86400, stale-while-revalidate=86400"
+        "public, max-age=86400, stale-while-revalidate=60"
     )
 
 
@@ -470,8 +527,9 @@ async def test_concurrent_misses_make_one_upstream_call(
         *(weather.get_weather(13.08, 80.27, Units.metric) for _ in range(10))
     )
     assert route.call_count == 1
-    assert all(isinstance(r, WeatherResponse) for r in results)
-    assert results[0] is not results[1]
+    assert all(isinstance(r[0], WeatherResponse) for r in results)
+    assert all(r[1:] == (False, 1800) for r in results)
+    assert results[0][0] is not results[1][0]
     assert not weather._in_flight
     await app.state.http.aclose()
 
@@ -508,7 +566,8 @@ async def test_cancelled_waiter_does_not_cancel_the_shared_call(
     second = asyncio.create_task(weather.get_weather(1.0, 2.0, "metric"))
     await asyncio.sleep(0.005)
     first.cancel()
-    assert (await second).stale is False
+    weather_response, stale, _ = await second
+    assert weather_response.stale is stale is False
     assert first.cancelled()
     assert route.call_count == 1
     assert not weather._in_flight
@@ -679,3 +738,55 @@ def test_only_rounded_coordinates_reach_the_service(
         monkeypatch.setattr(app_state(client).weather_service, method, spy)
         client.get(path)
     assert seen == [(13.1, 80.3)]
+
+
+OVERRIDES = {
+    "upstream_forecast_url": "http://127.0.0.1:8099/v1/forecast",
+    "upstream_air_quality_url": "http://127.0.0.1:8099/v1/air-quality",
+    "upstream_search_url": "http://127.0.0.1:8099/v1/search",
+}
+
+
+@pytest.mark.parametrize("field", list(OVERRIDES))
+def test_upstream_url_override_rejected_in_production(
+    field: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    production = {"app_env": "production", "origin_secret": "x"}
+    with pytest.raises(ValidationError) as error:
+        Settings(**production, **{field: OVERRIDES[field]})
+    assert field.upper() in str(error.value)
+    assert "8099" not in str(error.value)
+    # the same from the environment, where it would really come from
+    monkeypatch.setenv(field.upper(), OVERRIDES[field])
+    with pytest.raises(ValidationError) as error:
+        Settings(**production)
+    assert "8099" not in str(error.value)
+    # unset or empty is allowed
+    monkeypatch.setenv(field.upper(), " ")
+    assert getattr(Settings(**production), field) is None
+
+
+@pytest.mark.parametrize(
+    ("path", "field", "default"),
+    [
+        (WEATHER_URL, "upstream_forecast_url", FORECAST),
+        (AIR_URL, "upstream_air_quality_url", AIR),
+        (f"{SEARCH_PATH}?q=chennai", "upstream_search_url", SEARCH),
+    ],
+)
+def test_upstream_override_used_in_development(
+    path: str, field: str, default: str, upstream: respx.MockRouter
+) -> None:
+    payloads = {
+        "upstream_forecast_url": load("forecast"),
+        "upstream_air_quality_url": load("air_quality"),
+        "upstream_search_url": PLACES,
+    }
+    override = upstream.get(url__startswith=OVERRIDES[field]).respond(
+        json=payloads[field]
+    )
+    real = upstream.get(url__startswith=default).respond(500)
+    with running(**OVERRIDES) as client:
+        assert client.get(path).status_code == 200
+    assert (override.call_count, real.call_count) == (1, 0)
+    assert override.calls.last.request.url.host == "127.0.0.1"

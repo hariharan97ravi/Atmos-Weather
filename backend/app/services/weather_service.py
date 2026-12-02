@@ -46,7 +46,9 @@ class _Upstream:
 class WeatherService:
     """Cached values are shared between requests and must never be mutated.
 
-    The `stale` booleans returned here mean an expired entry was served.
+    Each method returns the payload, whether an expired entry was served
+    (`stale`), and the seconds of freshness it has left: the full TTL when just
+    fetched, 0 when stale.
     """
 
     def __init__(
@@ -68,9 +70,11 @@ class WeatherService:
         # forecasts or use up the day's calls.
         self._search = _Upstream(search_cache, (budget, search_budget))
         # One refresh per key at a time; entries are removed when it finishes.
-        self._in_flight: dict[str, asyncio.Task[tuple[Any, bool]]] = {}
+        self._in_flight: dict[str, asyncio.Task[CacheEntry]] = {}
 
-    async def get_weather(self, lat: float, lon: float, units: str) -> WeatherResponse:
+    async def get_weather(
+        self, lat: float, lon: float, units: str
+    ) -> tuple[WeatherResponse, bool, int]:
         units = Units(units)
         key = f"{cell_key(lat, lon, 'weather')}:{units}"
 
@@ -78,14 +82,16 @@ class WeatherService:
             raw = await self._client.forecast(round_coord(lat), round_coord(lon), units)
             return normalize_forecast(raw, datetime.now(UTC)).model_dump(mode="json")
 
-        value, stale = await self._cached(
+        entry = await self._cached(
             self._forecast, key, self._settings.forecast_ttl_s, fetch
         )
-        return WeatherResponse.model_validate(value | {"stale": stale})
+        stale = not entry.fresh
+        weather = WeatherResponse.model_validate(entry.value | {"stale": stale})
+        return weather, stale, entry.fresh_for_s
 
     async def get_air_quality(
         self, lat: float, lon: float
-    ) -> tuple[AirQualityResponse, bool]:
+    ) -> tuple[AirQualityResponse, bool, int]:
         async def fetch() -> Any:
             raw = await self._client.air_quality(round_coord(lat), round_coord(lon))
             # Null readings are normal outside coverage; absent ones are not.
@@ -96,15 +102,16 @@ class WeatherService:
                 raise UpstreamError("air quality: no usable data")
             return normalize_air_quality(raw).model_dump(mode="json")
 
-        value, stale = await self._cached(
+        entry = await self._cached(
             self._air,
             cell_key(lat, lon, "air"),
             self._settings.air_quality_ttl_s,
             fetch,
         )
-        return AirQualityResponse.model_validate(value), stale
+        air_quality = AirQualityResponse.model_validate(entry.value)
+        return air_quality, not entry.fresh, entry.fresh_for_s
 
-    async def search_places(self, q: str) -> tuple[list[PlaceResult], bool]:
+    async def search_places(self, q: str) -> tuple[list[PlaceResult], bool, int]:
         """`q` must already be stripped and length-checked."""
 
         async def fetch() -> Any:
@@ -116,20 +123,21 @@ class WeatherService:
                 raise UpstreamError("search: no usable data")
             return _PLACES.dump_python(places, mode="json")
 
-        value, stale = await self._cached(
+        entry = await self._cached(
             self._search,
             f"search:{q.casefold()}",
             self._settings.search_ttl_s,
             fetch,
         )
-        return _PLACES.validate_python(value), stale
+        places = _PLACES.validate_python(entry.value)
+        return places, not entry.fresh, entry.fresh_for_s
 
     async def _cached(
         self, upstream: _Upstream, key: str, ttl_s: int, fetch: Fetch
-    ) -> tuple[Any, bool]:
+    ) -> CacheEntry:
         entry = await upstream.cache.get(key)
         if entry is not None and entry.fresh:
-            return entry.value, False
+            return entry
         task = self._in_flight.get(key)
         if task is None:
             task = asyncio.create_task(
@@ -140,7 +148,7 @@ class WeatherService:
         # Shielded: one cancelled request must not cancel the others' refresh.
         return await asyncio.shield(task)
 
-    def _finished(self, key: str, task: asyncio.Task[tuple[Any, bool]]) -> None:
+    def _finished(self, key: str, task: asyncio.Task[CacheEntry]) -> None:
         del self._in_flight[key]
         if not task.cancelled():
             task.exception()  # marked as seen even if every waiter was cancelled
@@ -152,7 +160,7 @@ class WeatherService:
         ttl_s: int,
         fetch: Fetch,
         entry: CacheEntry | None,
-    ) -> tuple[Any, bool]:
+    ) -> CacheEntry:
         # The client records the cost before its first await, so concurrent
         # refreshes cannot all pass this check on the same remaining budget.
         retry_after = max(
@@ -169,7 +177,7 @@ class WeatherService:
                 retry_after = UPSTREAM_RETRY_S
             else:
                 await upstream.cache.set(key, value, ttl_s, self._settings.stale_ttl_s)
-                return value, False
+                return CacheEntry(value, fresh=True, fresh_for_s=ttl_s)
         if entry is None:
             raise BusyError(retry_after)
-        return entry.value, True
+        return CacheEntry(entry.value, fresh=False, fresh_for_s=0)

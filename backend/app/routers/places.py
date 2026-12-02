@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import APIRouter, Depends, Query, Response
 from pydantic import AfterValidator, StringConstraints
 
 from app.cache.headers import set_cache_control
@@ -29,11 +29,10 @@ SearchQuery = Annotated[
     dependencies=[Depends(limit_search)],
 )
 async def search_places(
-    request: Request,
     response: Response,
     q: Annotated[SearchQuery, Query()],
     service: Service,
 ) -> list[PlaceResult]:
-    places, stale = await service.search_places(q)
-    set_cache_control(response, request.app.state.settings.search_ttl_s, stale)
+    places, stale, fresh_for_s = await service.search_places(q)
+    set_cache_control(response, fresh_for_s, stale)
     return places
