@@ -220,6 +220,29 @@ test('test_settings_persist_and_back_button_returns_home', async () => {
   expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Settings' }));
 });
 
+test('pause_button_and_settings_share_one_saved_setting', async () => {
+  remember(LYON, false);
+  render(<Home />);
+  await screen.findByText('21°');
+  const button = screen.getByRole('button', { name: 'Pause animations' });
+  expect(button.getAttribute('aria-pressed')).toBe('false');
+  fireEvent.click(button);
+  expect(screen.getByRole('button', { name: 'Play animations' }).getAttribute('aria-pressed')).toBe('true');
+  expect(loadSettings().paused).toBe(true);
+  expect(document.documentElement.dataset.paused).toBe('true');
+  fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+  const box = screen.getByRole('checkbox', { name: /^Pause animations/ });
+  expect((box as HTMLInputElement).checked).toBe(true);
+  fireEvent.click(box);
+  expect(loadSettings().paused).toBe(false);
+  await act(async () => {
+    window.history.back();
+    await new Promise((done) => setTimeout(done, 50));
+  });
+  expect(screen.getByRole('button', { name: 'Pause animations' }).getAttribute('aria-pressed')).toBe('false');
+  expect(document.documentElement.dataset.paused).toBe('false');
+});
+
 test('test_late_location_does_not_override_a_chosen_city', async () => {
   const location = pending<Coords | GeoError>();
   geoMock.mockReturnValue(location.promise);

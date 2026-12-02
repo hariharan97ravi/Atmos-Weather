@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { afterEach, beforeEach, expect, test, vi, type Mock } from 'vitest';
 import type { Mood } from '../../characters/moods';
+import { PausedContext } from '../../lib/paused';
 import type { Tier } from '../../lib/tier';
 import { ArtPlayer } from '../ArtPlayer';
 import css from '../companion.css?raw';
@@ -280,6 +281,36 @@ test('pauses_when_hidden', async () => {
   pause.mockClear();
   intersect(false);
   expect(pause).toHaveBeenCalledWith(video);
+});
+
+test('pause_freezes_the_video_without_reloading_it_and_adds_none_while_paused', async () => {
+  const view = (paused: boolean) => (
+    <PausedContext value={paused}>
+      <ArtPlayer mood="idle" tier="high" asset={asset('a')} />
+    </PausedContext>
+  );
+  // Paused before the video was added: the poster stays alone.
+  const first = render(view(true));
+  fireEvent.load(q(first.container).img!);
+  await flush();
+  expect(q(first.container).video).toBeNull();
+  expect(play).not.toHaveBeenCalled();
+  first.rerender(view(false));
+  await flush();
+  const video = q(first.container).video!;
+  expect(play).toHaveBeenCalledWith(video);
+
+  // Pausing a playing video keeps the same element on its frame: no reload, no flash.
+  load.mockClear();
+  pause.mockClear();
+  play.mockClear();
+  first.rerender(view(true));
+  expect(pause).toHaveBeenCalledWith(video);
+  expect(q(first.container).video).toBe(video);
+  first.rerender(view(false));
+  expect(play).toHaveBeenCalledWith(video);
+  expect(q(first.container).video).toBe(video);
+  expect(load).not.toHaveBeenCalled();
 });
 
 // The drawn placeholder, until a mood has approved art.

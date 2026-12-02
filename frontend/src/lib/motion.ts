@@ -1,5 +1,6 @@
 /** Depth motion for the scenes: mouse parallax, device tilt, and a slow drift when tilt is not available. */
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { usePaused } from './paused';
 import type { Tier } from './tier';
 
 export type TiltState = 'idle' | 'needs-permission' | 'active' | 'denied' | 'unsupported';
@@ -281,10 +282,11 @@ function useTiltSource(enabled: boolean, drift: boolean, output: Output) {
 export function useParallax(tier: Tier) {
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
   const finePointer = useMediaQuery('(pointer: fine)');
+  const paused = usePaused();
   const enabled = tier !== 'low' && !reducedMotion;
   const [{ x, y }, output] = useOutput(enabled);
-  // No drift next to a mouse: the two would fight.
-  const tilt = useTiltSource(enabled, !finePointer, output);
+  // No drift next to a mouse: the two would fight. Drift moves by itself, so a pause stops it where it is.
+  const tilt = useTiltSource(enabled, !finePointer && !paused, output);
   usePointerSource(enabled && finePointer && tilt.state !== 'active', output);
   return { x, y, tilt };
 }

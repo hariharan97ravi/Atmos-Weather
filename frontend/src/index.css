@@ -24,3 +24,11 @@ body {
   outline: 2px solid currentColor;
   outline-offset: 3px;
 }
+
+/* Pause animations (lib/paused.ts): a backstop for anything its component does not stop itself. */
+[data-paused='true'] *,
+[data-paused='true'] *::before,
+[data-paused='true'] *::after {
+  animation-play-state: paused !important;
+  transition: none !important;
+}

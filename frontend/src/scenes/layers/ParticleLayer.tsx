@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { whileVisible } from '../../lib/motion';
+import { usePaused } from '../../lib/paused';
 import type { ParticleSpec } from '../sceneConfig';
 import { createField, drawField, stepSeconds } from './particles';
 
@@ -9,13 +10,14 @@ interface Props {
   spec: ParticleSpec;
   /** Fixed for the life of the component: key it by amount. */
   amount: number;
-  /** An inactive canvas keeps its last frame and costs nothing. */
+  /** An inactive canvas keeps its last frame and costs nothing. A paused one shows a still frame. */
   active: boolean;
 }
 
 export function ParticleLayer({ spec, amount, active }: Props) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [field] = useState(() => createField(amount));
+  const paused = usePaused();
 
   useEffect(() => {
     const canvas = ref.current;
@@ -38,7 +40,8 @@ export function ParticleLayer({ spec, amount, active }: Props) {
     resize();
     // Rotation and folding or unfolding a device both fire this.
     window.addEventListener('resize', resize);
-    const stop = whileVisible(() => {
+    // Paused: the still frame above stays, and no frames are asked for.
+    const stop = paused ? () => {} : whileVisible(() => {
       let last: number | undefined;
       const tick = (now: number) => {
         const dt = stepSeconds(last, now);
@@ -54,7 +57,7 @@ export function ParticleLayer({ spec, amount, active }: Props) {
       stop();
       window.removeEventListener('resize', resize);
     };
-  }, [active, field, spec]);
+  }, [active, paused, field, spec]);
 
   return <canvas ref={ref} className="scene-canvas" />;
 }

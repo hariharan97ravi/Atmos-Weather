@@ -2,6 +2,7 @@ import { act, cleanup, render, screen, within } from '@testing-library/react';
 import { type ReactElement, type ReactNode } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { DayPoint, HourPoint } from '../../lib/api';
+import { PausedContext } from '../../lib/paused';
 import type { Tier } from '../../lib/tier';
 import { sceneFor, TWILIGHT_TINTS } from '../../scenes/sceneConfig';
 import type { Condition } from '../../lib/api';
@@ -315,6 +316,22 @@ test('test_loops_pause_off_screen_and_when_the_tab_is_hidden', () => {
   view.unmount();
   expect(disconnect).toHaveBeenCalled();
   expect(css).toMatch(/\[data-running='false'\][^{]*\{[^}]*animation-play-state: paused/);
+});
+
+test('paused_cards_rest_and_settle_straight_to_the_end', () => {
+  const card = (paused: boolean) => (
+    <PausedContext value={paused}>
+      <UvCard tier="high" value={6} />
+    </PausedContext>
+  );
+  const view = render(card(true));
+  expect(view.container.querySelector('section')!.getAttribute('data-running')).toBe('false');
+  expect(animated).toHaveLength(0);
+  // Playing again does not replay an entrance that already ended.
+  view.rerender(card(false));
+  expect(view.container.querySelector('section')!.getAttribute('data-running')).toBe('true');
+  expect(animated).toHaveLength(0);
+  expect(view.container.querySelector('.is-looping')).not.toBeNull();
 });
 
 test('test_times_use_the_location_timezone_and_never_throw', () => {

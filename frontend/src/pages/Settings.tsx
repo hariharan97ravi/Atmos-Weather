@@ -1,4 +1,4 @@
-/** Units and motion level, plus credits and the privacy note. Changes save as they are made. */
+/** Units, motion level and pausing, plus credits and the privacy note. Changes save as they are made. */
 import { useEffect, useId, useRef } from 'react';
 import { Credits } from '../components/Credits';
 import type { MotionSetting, Settings as SettingsValue, UnitsSetting } from '../lib/settings';
@@ -117,6 +117,17 @@ export function Settings({ settings, onChange, autoUnits, autoTier, reducedMotio
           onPick={(value) => onChange({ motion: value })}
           note={reducedMotion ? 'Your device asks for reduced motion, so Atmos keeps motion low.' : undefined}
         />
+        <div className="atm-choice">
+          <div className="atm-choice-options">
+            <label className="atm-choice-option">
+              <input type="checkbox" checked={settings.paused} onChange={(event) => onChange({ paused: event.target.checked })} />
+              <span>
+                Pause animations
+                <span className="atm-choice-hint"> Art, weather and tiles hold still</span>
+              </span>
+            </label>
+          </div>
+        </div>
         <Credits />
       </div>
     </div>

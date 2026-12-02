@@ -7,6 +7,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Mood } from '../characters/moods';
 import { useCardMotion, useRunning } from '../cards/CardShell';
+import { usePaused } from '../lib/paused';
 import type { Tier } from '../lib/tier';
 import './companion.css';
 import { manifest, type ArtAsset } from './manifest';
@@ -29,6 +30,10 @@ export function ArtPlayer({ mood, tier, asset = manifest[mood] }: ArtPlayerProps
 function Player({ mood, tier, asset }: ArtPlayerProps) {
   const motion = useCardMotion(tier);
   const { ref, running } = useRunning<HTMLDivElement>();
+  const paused = usePaused();
+  // Paused before the video came: the poster alone. Paused after: the same video stays, frozen on its frame.
+  const [videoAllowed, setVideoAllowed] = useState(!paused);
+  if (!paused && !videoAllowed) setVideoAllowed(true);
   const [poster, setPoster] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [videoFailed, setVideoFailed] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -84,7 +89,7 @@ function Player({ mood, tier, asset }: ArtPlayerProps) {
       .then((response) => response.body?.cancel())
       .catch(() => {});
   };
-  const showVideo = motion !== 'none' && !saveData() && poster === 'ready' && !videoFailed;
+  const showVideo = videoAllowed && motion !== 'none' && !saveData() && poster === 'ready' && !videoFailed;
   const objectPosition = asset.focus ?? '50% 60%';
   return (
     <div ref={ref} className="atm-art-media" aria-hidden="true" data-running={running}>

@@ -2,6 +2,7 @@
 import { domAnimation, LazyMotion, m } from 'framer-motion';
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import { useMediaQuery } from '../lib/motion';
+import { usePaused } from '../lib/paused';
 import type { Tier } from '../lib/tier';
 import './cards.css';
 
@@ -30,9 +31,13 @@ interface SettleProps {
   children?: ReactNode;
 }
 
-/** Eases from `from` to `to`. With no motion it is a plain element already at `to`. */
+/** Eases from `from` to `to`. With no motion, or once paused, it is a plain element already at `to`. */
 export function Settle({ motion, from, to, as: Tag = 'div', delay = 0, springy, style, ...rest }: SettleProps) {
-  if (motion === 'none') return <Tag {...rest} style={{ ...style, ...to }} />;
+  const paused = usePaused();
+  // Sticky: a pause ends the entrance for good, so playing again never replays it.
+  const [still, setStill] = useState(paused);
+  if (paused && !still) setStill(true);
+  if (motion === 'none' || paused || still) return <Tag {...rest} style={{ ...style, ...to }} />;
   const Animated = m[Tag];
   return (
     <Animated
@@ -54,11 +59,12 @@ const subscribeVisibility = (onChange: () => void) => {
   return () => document.removeEventListener('visibilitychange', onChange);
 };
 
-/** False while the element is off screen or the tab is hidden, so its loops can rest. */
+/** False while the element is off screen, the tab is hidden or the person paused animations, so its loops can rest. */
 export function useRunning<T extends Element = HTMLElement>() {
   const ref = useRef<T>(null);
   const [onScreen, setOnScreen] = useState(true);
   const hidden = useSyncExternalStore(subscribeVisibility, () => document.hidden);
+  const paused = usePaused();
   useEffect(() => {
     if (typeof IntersectionObserver !== 'function' || !ref.current) return;
     const observer = new IntersectionObserver((entries) => {
@@ -69,7 +75,7 @@ export function useRunning<T extends Element = HTMLElement>() {
     observer.observe(ref.current);
     return () => observer.disconnect();
   }, []);
-  return { ref, running: onScreen && !hidden };
+  return { ref, running: onScreen && !hidden && !paused };
 }
 
 export type CardShape = 'rect' | 'round' | 'wide' | 'pill';

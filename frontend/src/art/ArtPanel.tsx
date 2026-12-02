@@ -8,6 +8,7 @@ import type { CSSProperties, ReactNode, Ref } from 'react';
 import { useCardMotion, useRunning } from '../cards/CardShell';
 import type { Mood } from '../characters/moods';
 import type { Condition } from '../lib/api';
+import { usePaused } from '../lib/paused';
 import type { Tier } from '../lib/tier';
 import { ParticleLayer } from '../scenes/layers/ParticleLayer';
 import { sceneFor } from '../scenes/sceneConfig';
@@ -36,6 +37,7 @@ const DARK_MOODS = new Set<Mood | null>(['night_sleep', 'window_sad']);
 export function ArtPanel({ mood, condition, isDay, tier, header, toolbar, ref }: ArtPanelProps) {
   const motion = useCardMotion(tier);
   const { ref: front, running } = useRunning<HTMLDivElement>();
+  const paused = usePaused();
   const particle = sceneFor(condition, isDay).particle;
   const amount = motion !== 'none' && particle && FRONT_KINDS.has(particle.kind) ? Math.round(particle.count[motion] * FRONT_SHARE) : 0;
   const petals = motion !== 'none' && mood === 'sunny_play';
@@ -49,7 +51,10 @@ export function ArtPanel({ mood, condition, isDay, tier, header, toolbar, ref }:
           {mood && <ArtPlayer mood={mood} tier={tier} />}
         </div>
         <div ref={front} className="atm-art-front" data-running={running}>
-          {particle && amount > 0 && <ParticleLayer key={`${particle.kind} ${amount}`} spec={particle} amount={amount} active={running} />}
+          {/* Paused, the layer draws one still frame (even right after a reload) and asks for no more. */}
+          {particle && amount > 0 && (
+            <ParticleLayer key={`${particle.kind} ${amount}`} spec={particle} amount={amount} active={running || paused} />
+          )}
           {petals &&
             Array.from({ length: PETALS }, (_, i) => (
               <span key={i} className="atm-petal" style={{ '--i': i, '--x': `${(i * 37) % 100}%` } as CSSProperties} />

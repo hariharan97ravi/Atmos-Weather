@@ -219,6 +219,10 @@
   outline-offset: 3px;
 }
 
+/* Paused (index.css holds the rest): the crossfade ends at once, and lightning stays dark rather than freezing mid-glow. */
+[data-paused='true'] .scene-enter,
+[data-paused='true'] .scene-lightning { animation: none; }
+
 /* SceneCanvas drops the moving layers under reduced motion; this covers the two fades that remain. */
 @media (prefers-reduced-motion: reduce) {
   .scene-enter { animation: none; }

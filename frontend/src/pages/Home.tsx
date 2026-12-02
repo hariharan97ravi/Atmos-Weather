@@ -19,6 +19,7 @@ import type { WeatherResponse } from '../lib/api';
 import { getDeviceLocation, isGeoError, reverseGeocode, type GeoError } from '../lib/geo';
 import { useLayout } from '../lib/layout';
 import { whileVisible } from '../lib/motion';
+import { PausedContext } from '../lib/paused';
 import { useRoute } from '../lib/route';
 import { useSettings, useTier } from '../lib/settings';
 import {
@@ -73,6 +74,8 @@ const Icon = ({ d }: { d: string }) => (
 
 const SEARCH_ICON = 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14ZM20 20l-4-4';
 const SETTINGS_ICON = 'M4 7h10M18 7h2M4 17h2M10 17h10M14 5v4M6 15v4';
+const PAUSE_ICON = 'M9 6v12M15 6v12';
+const PLAY_ICON = 'M8 5.5v13l10.5-6.5Z';
 
 interface HeroProps {
   place: Place | null;
@@ -164,6 +167,13 @@ export function Home() {
   const units = settings.units === 'auto' ? autoUnits : settings.units;
   const layout = useLayout();
   const now = useNow();
+  const { paused } = settings;
+
+  // The CSS backstop (index.css, scene.css) reads this, so anything a component misses rests too.
+  useEffect(() => {
+    document.documentElement.dataset.paused = String(paused);
+    return () => void delete document.documentElement.dataset.paused;
+  }, [paused]);
 
   const [last, setLast] = useState<LastPlace | null>(loadLastPlace);
   const [saved, setSaved] = useState(loadPlaces);
@@ -290,6 +300,15 @@ export function Home() {
             {/* The scene's "Allow motion" button lands here, in the page flow, so it covers nothing. */}
             <div ref={setMotionSlot} className="atm-motion-slot" />
             <button
+              type="button"
+              className="atm-chip is-round"
+              aria-label={paused ? 'Play animations' : 'Pause animations'}
+              aria-pressed={paused}
+              onClick={() => updateSettings({ paused: !paused })}
+            >
+              <Icon d={paused ? PLAY_ICON : PAUSE_ICON} />
+            </button>
+            <button
               ref={settingsButton}
               type="button"
               className="atm-chip is-round"
@@ -347,7 +366,7 @@ export function Home() {
   };
 
   return (
-    <>
+    <PausedContext value={paused}>
       {/* Outside the dashboard: a stacking context there would let the fixed scene paint over tiles or the footer. */}
       <SceneCanvas
         condition={condition} isDay={isDay} tier={tier} twilight={twilight} motionSlot={motionSlot}
@@ -379,6 +398,6 @@ export function Home() {
           locationMessage={locationMessage}
         />
       )}
-    </>
+    </PausedContext>
   );
 }

@@ -24,7 +24,7 @@ export default defineConfig({
     timezoneId: 'Europe/Paris',
   },
   projects: [
-    { name: 'e2e', testMatch: /(responsive|fit|theme|art)\.spec\.ts/ },
+    { name: 'e2e', testMatch: /(responsive|fit|theme|art|pause)\.spec\.ts/ },
     { name: 'shots', testMatch: 'shots.spec.ts' },
   ],
   webServer: [
@@ -37,7 +37,7 @@ export default defineConfig({
       env: { VITE_API_URL: 'https://api.example.com' },
     },
     {
-      // Only art.spec.ts uses this build: mode 'e2e' lets the page supply a test clip (src/art/manifest.ts).
+      // Only art.spec.ts and pause.spec.ts use this build: mode 'e2e' lets the page supply a test clip (src/art/manifest.ts).
       command: `npx vite build --mode e2e --outDir dist-e2e && npx vite preview --outDir dist-e2e --port ${E2E_PORT} --strictPort --bypass-lock`,
       port: E2E_PORT,
       reuseExistingServer: false,

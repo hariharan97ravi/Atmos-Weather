@@ -1,4 +1,4 @@
-/** The person's choices for units and motion, kept on this device. */
+/** The person's choices for units, motion and pausing, kept on this device. */
 import { useCallback, useEffect, useState } from 'react';
 import { useMediaQuery } from './motion';
 import { detectTier, measureFps, type Tier } from './tier';
@@ -10,12 +10,14 @@ export type MotionSetting = 'auto' | Tier;
 export interface Settings {
   units: UnitsSetting;
   motion: MotionSetting;
+  /** Stops everything that moves by itself (lib/paused.ts). */
+  paused: boolean;
 }
 
 const KEY = 'atmos.settings';
 const UNITS: readonly UnitsSetting[] = ['auto', 'metric', 'imperial'];
 const MOTION: readonly MotionSetting[] = ['auto', 'high', 'medium', 'low'];
-const DEFAULTS: Settings = { units: 'auto', motion: 'auto' };
+const DEFAULTS: Settings = { units: 'auto', motion: 'auto', paused: false };
 
 const pick = <T extends string>(allowed: readonly T[], value: unknown): T =>
   allowed.includes(value as T) ? (value as T) : allowed[0]!;
@@ -23,7 +25,7 @@ const pick = <T extends string>(allowed: readonly T[], value: unknown): T =>
 export function loadSettings(): Settings {
   try {
     const stored = JSON.parse(window.localStorage.getItem(KEY) ?? 'null') as Partial<Record<keyof Settings, unknown>> | null;
-    return { units: pick(UNITS, stored?.units), motion: pick(MOTION, stored?.motion) };
+    return { units: pick(UNITS, stored?.units), motion: pick(MOTION, stored?.motion), paused: stored?.paused === true };
   } catch {
     return DEFAULTS;
   }
