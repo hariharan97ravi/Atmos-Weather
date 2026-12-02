@@ -21,6 +21,7 @@ htmlcov/
 node_modules/
 dist/
 dist-e2e/
+dist-csp/
 dev-dist/
 coverage/
 playwright-report/

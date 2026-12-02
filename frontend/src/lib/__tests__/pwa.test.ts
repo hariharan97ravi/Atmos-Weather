@@ -49,6 +49,22 @@ test('test_first_install_does_not_reload', () => {
   stop();
 });
 
+test('page_open_since_first_install_reloads_on_later_update', () => {
+  const reload = vi.fn();
+  const { container, events } = fakeWorkers(false);
+  const stop = keepFresh(container, reload);
+  // The first install takes control: not a new version.
+  events.dispatchEvent(new Event('controllerchange'));
+  setHidden(true);
+  expect(reload).not.toHaveBeenCalled();
+  setHidden(false);
+  // A later version replaces it while the same page is still open.
+  events.dispatchEvent(new Event('controllerchange'));
+  setHidden(true);
+  expect(reload).toHaveBeenCalledTimes(1);
+  stop();
+});
+
 test('test_no_service_worker_support_is_fine', () => {
   expect(() => keepFresh(undefined, vi.fn())()).not.toThrow();
 });

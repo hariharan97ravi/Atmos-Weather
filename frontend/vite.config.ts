@@ -89,6 +89,6 @@ export default defineConfig({
     // css: tests read stylesheets as text, and without this they arrive empty.
     css: true,
     // Playwright owns e2e/.
-    include: ['src/**/*.test.{ts,tsx}'],
+    include: ['src/**/*.test.{ts,tsx}', 'tests/**/*.test.ts'],
   },
 });

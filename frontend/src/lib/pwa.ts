@@ -8,11 +8,13 @@ export function keepFresh(
   reload: () => void = () => window.location.reload(),
 ): () => void {
   if (!workers) return () => {};
-  // The first install also changes the controller; only a replacement is a new version.
-  const wasControlled = workers.controller !== null;
+  // The first install also changes the controller; only a replacement is a new version. Mutable, so a page open
+  // since the first install still counts every later update.
+  let controlled = workers.controller !== null;
   let updated = false;
   const onControllerChange = () => {
-    updated ||= wasControlled;
+    if (controlled) updated = true;
+    controlled = true;
   };
   const onVisibility = () => {
     if (document.hidden) {

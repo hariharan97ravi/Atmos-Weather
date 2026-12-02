@@ -2,6 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 const PORT = 4173;
 const E2E_PORT = 4174;
+const CSP_PORT = 4175;
 
 /**
  * End-to-end tests against a production build. Every outside request is mocked or blocked (see e2e/mock.ts),
@@ -24,7 +25,7 @@ export default defineConfig({
     timezoneId: 'Europe/Paris',
   },
   projects: [
-    { name: 'e2e', testMatch: /(responsive|fit|theme|art|pause)\.spec\.ts/ },
+    { name: 'e2e', testMatch: /(responsive|fit|theme|art|pause|csp)\.spec\.ts/ },
     { name: 'shots', testMatch: 'shots.spec.ts' },
   ],
   webServer: [
@@ -43,6 +44,14 @@ export default defineConfig({
       reuseExistingServer: false,
       timeout: 180_000,
       env: { VITE_API_URL: 'https://api.example.com' },
+    },
+    {
+      // Only csp.spec.ts uses this build: the API on the same origin, as shipped behind the Pages proxy, plus the test clip.
+      command: `npx vite build --mode e2e --outDir dist-csp && npx vite preview --outDir dist-csp --port ${CSP_PORT} --strictPort --bypass-lock`,
+      port: CSP_PORT,
+      reuseExistingServer: false,
+      timeout: 180_000,
+      env: { VITE_API_URL: '/' },
     },
   ],
 });
