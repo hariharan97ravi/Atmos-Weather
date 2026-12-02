@@ -1,6 +1,6 @@
 /** Data and artwork credits, and a short plain note on where location goes. */
 import type { ReactNode } from 'react';
-import { credits } from '../characters/manifest';
+import { credits } from '../art/manifest';
 
 export const OPEN_METEO_URL = 'https://open-meteo.com/';
 export const CC_BY_URL = 'https://creativecommons.org/licenses/by/4.0/';
@@ -33,12 +33,12 @@ export function Credits() {
         <ul>
           {credits.map((credit) => (
             <li key={credit.file}>
-              Animation “{credit.file}” by {credit.author} ({credit.licence}). {credit.credit === 'None' ? '' : credit.credit}
+              Art “{credit.file}” made with {credit.madeWith} ({credit.terms}). {credit.credit === 'None' ? '' : credit.credit}
             </li>
           ))}
         </ul>
       ) : (
-        <p>The kid and puppy drawings are original artwork made for Atmos.</p>
+        <p>The girl and puppy are original placeholder drawings made for Atmos, shown until approved painted art replaces them.</p>
       )}
 
       <h2>Privacy</h2>

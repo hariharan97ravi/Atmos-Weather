@@ -2,26 +2,26 @@
 
 ## Third-party assets
 
-**None yet.** The kid-and-puppy drawings in `frontend/src/characters/Placeholder.tsx` are original SVG made for Atmos. No Lottie file, image or artwork from anyone else is in the app, and none has been approved.
+**None yet.** The girl-and-puppy drawings in `frontend/src/art/Placeholder.tsx` are original SVG made for Atmos, shown until approved painted art replaces them. No image, video or artwork from anyone else is in the app, and none has been approved.
 
-The player that would show a Lottie file, `lottie-web` (MIT licence), is a code dependency, not artwork.
+The Lottie route and its player (`lottie-web`) were replaced by painted video loops and removed.
 
-## Rules for adding one
+## Rules for adding art
 
-1. **Free for public use.** The licence must allow free use in a public app. Read the licence of that exact file at its source; a "free" label on a listing is not enough.
-2. **One consistent collection.** Take the characters from one artist or collection, so the kid and puppy look the same in every mood. A mood with no good match keeps its built-in drawing.
+1. **Free for public use.** The terms of the tool, plan or artist must allow free use on a public website. Read the terms for that exact plan; a "free" label on a listing is not enough.
+2. **One consistent character.** Every mood is based on the same character sheet, so the girl and puppy look the same in every mood. A mood without approved files keeps its drawn placeholder.
 3. **Owner approval before shipping.** No file is committed to a release until the owner has approved it. Record the date of that approval.
-4. Open the JSON before adding it. It must not load images, fonts or anything else from another site.
+4. **Format and budget, per mood.** One poster (WebP, JPEG, PNG or AVIF, at most 150,000 bytes) and one looping video (MP4 H.264, at most 1,500,000 bytes), plus a WebM only if it is meaningfully smaller (same budget). 3:4, a seamless 4 to 8 s loop, muted with no sound track, faces and action in the central safe area, a calm top part for the text.
 
 ## Files
 
-One row for each file in `frontend/src/characters/assets/`. Every column is required: write "None" if the licence asks for no credit. Moods: `sunny_play`, `rain_splash`, `window_sad`, `night_sleep`, `idle`. Dates are YYYY-MM-DD. A test fails if a file has no complete row.
+One row for each file in `frontend/public/art/`. Every column is required: write "None" if the terms ask for no credit. Moods: `sunny_play`, `rain_splash`, `window_sad`, `night_sleep`, `idle`. Dates are YYYY-MM-DD. A test (`frontend/src/art/__tests__/assets.test.ts`) fails if a file has no complete row, is over its budget, or if the manifest names a file that is not there.
 
-| file | mood | source | author | licence | required credit | owner approval date |
-|------|------|--------|--------|---------|-----------------|---------------------|
+| file | mood | made with | terms allowing public use | required credit | owner approval date |
+|------|------|-----------|---------------------------|-----------------|---------------------|
 
-## How to add a file
+## How to add a mood's art
 
-1. Put the JSON in `frontend/src/characters/assets/`.
-2. Add its row above.
-3. In `frontend/src/characters/manifest.ts`, add a loader (`idle: () => import('./assets/name.json')`) and the matching entry in `credits`, which the in-app credits show.
+1. Put the poster and video in `frontend/public/art/` (served from our own site at `/art/`; never part of the install download, cached by the service worker once viewed).
+2. Add a row above for each file.
+3. In `frontend/src/art/manifest.ts`, add the mood's asset (`idle: { poster: '/art/idle.webp', mp4: '/art/idle.mp4', focus: '50% 60%' }`) and one entry per file in `credits`, which the in-app credits show.

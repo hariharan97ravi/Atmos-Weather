@@ -1,6 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
 const PORT = 4173;
+const E2E_PORT = 4174;
 
 /**
  * End-to-end tests against a production build. Every outside request is mocked or blocked (see e2e/mock.ts),
@@ -23,15 +24,25 @@ export default defineConfig({
     timezoneId: 'Europe/Paris',
   },
   projects: [
-    { name: 'e2e', testMatch: /(responsive|fit|theme)\.spec\.ts/ },
+    { name: 'e2e', testMatch: /(responsive|fit|theme|art)\.spec\.ts/ },
     { name: 'shots', testMatch: 'shots.spec.ts' },
   ],
-  webServer: {
-    command: `npx vite build && npx vite preview --port ${PORT} --strictPort`,
-    port: PORT,
-    reuseExistingServer: false,
-    timeout: 180_000,
-    // Requests to this host never leave the browser: the tests answer them.
-    env: { VITE_API_URL: 'https://api.example.com' },
-  },
+  webServer: [
+    {
+      command: `npx vite build && npx vite preview --port ${PORT} --strictPort`,
+      port: PORT,
+      reuseExistingServer: false,
+      timeout: 180_000,
+      // Requests to this host never leave the browser: the tests answer them.
+      env: { VITE_API_URL: 'https://api.example.com' },
+    },
+    {
+      // Only art.spec.ts uses this build: mode 'e2e' lets the page supply a test clip (src/art/manifest.ts).
+      command: `npx vite build --mode e2e --outDir dist-e2e && npx vite preview --outDir dist-e2e --port ${E2E_PORT} --strictPort --bypass-lock`,
+      port: E2E_PORT,
+      reuseExistingServer: false,
+      timeout: 180_000,
+      env: { VITE_API_URL: 'https://api.example.com' },
+    },
+  ],
 });

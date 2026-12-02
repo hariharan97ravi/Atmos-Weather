@@ -6,13 +6,12 @@
  */
 import type { CSSProperties, ReactNode, Ref } from 'react';
 import { useCardMotion, useRunning } from '../cards/CardShell';
-import { Companion } from '../characters/Companion';
 import type { Mood } from '../characters/moods';
-import { Placeholder } from '../characters/Placeholder';
 import type { Condition } from '../lib/api';
 import type { Tier } from '../lib/tier';
 import { ParticleLayer } from '../scenes/layers/ParticleLayer';
 import { sceneFor } from '../scenes/sceneConfig';
+import { ArtPlayer } from './ArtPlayer';
 import './art.css';
 
 export interface ArtPanelProps {
@@ -47,15 +46,7 @@ export function ArtPanel({ mood, condition, isDay, tier, header, toolbar, ref }:
         <div className="atm-art-back">
           <div className="atm-art-glow" />
           <div className="atm-art-ground" />
-          {mood &&
-            // Low tier: the drawing at rest (Companion mounts nothing there).
-            (tier === 'low' ? (
-              <div className="atm-companion">
-                <Placeholder mood={mood} />
-              </div>
-            ) : (
-              <Companion mood={mood} tier={tier} />
-            ))}
+          {mood && <ArtPlayer mood={mood} tier={tier} />}
         </div>
         <div ref={front} className="atm-art-front" data-running={running}>
           {particle && amount > 0 && <ParticleLayer key={`${particle.kind} ${amount}`} spec={particle} amount={amount} active={running} />}

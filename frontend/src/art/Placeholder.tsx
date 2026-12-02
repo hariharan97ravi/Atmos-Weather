@@ -4,7 +4,7 @@
  * A part with a cmp- class may move; it gets no transform attribute, which the animation would replace.
  */
 import type { ReactNode } from 'react';
-import type { Mood } from './moods';
+import type { Mood } from '../characters/moods';
 
 const INK = '#2f2145';
 const SKIN = '#f0b184';

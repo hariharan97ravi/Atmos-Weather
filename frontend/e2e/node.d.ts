@@ -1,4 +1,12 @@
-// The one Node API the e2e files use; the project has no @types/node.
+// The few Node APIs the e2e files and the assets check use; the project has no @types/node.
 declare module 'node:fs/promises' {
   export function writeFile(path: string, data: Uint8Array): Promise<void>;
+}
+declare module 'node:fs' {
+  export function readdirSync(path: URL): string[];
+  export function statSync(path: URL): { size: number };
+}
+declare module 'node:buffer' {
+  // Playwright sends a Buffer's bytes as they are; a plain Uint8Array would be sent as text.
+  export const Buffer: { from(data: Uint8Array): Uint8Array };
 }

@@ -44,19 +44,34 @@ export default defineConfig({
         ],
       },
       workbox: {
-        // The app shell only. The animation player downloads on demand and is never precached.
+        // The app shell only. Art is never precached: it is cached once viewed (below).
         // The plugin adds the manifest itself.
         globPatterns: ['**/*.{js,css,html,svg,png}'],
-        globIgnores: ['**/lottie*.js'],
+        globIgnores: ['art/**'],
         navigateFallback: 'index.html',
         // Server paths, if the API shares this origin, must reach the server and not get the app shell.
-        navigateFallbackDenylist: [/^\/api\//, /^\/docs/, /^\/openapi\.json/, /^\/health/, /^\/ready/],
+        navigateFallbackDenylist: [/^\/art\//, /^\/api\//, /^\/docs/, /^\/openapi\.json/, /^\/health/, /^\/ready/],
         // autoUpdate: a new version takes over at once instead of waiting for every tab to close (see lib/pwa.ts).
         skipWaiting: true,
         clientsClaim: true,
         cleanupOutdatedCaches: true,
-        // No runtimeCaching on purpose: API and BigDataCloud answers are never stored by the service worker.
-        // The offline forecast comes from the app's own cache, which holds rounded coordinates only.
+        // The one runtime cache: our own art files, once viewed, so the art still shows offline. API and
+        // BigDataCloud answers are never stored by the service worker; the offline forecast comes from the
+        // app's own cache, which holds rounded coordinates only.
+        runtimeCaching: [
+          {
+            urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.startsWith('/art/'),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'atmos-art',
+              // Video is asked for in byte ranges: answer them from the whole file in the cache.
+              rangeRequests: true,
+              // Only whole files; the player fetches the video whole once so there is one (see ArtPlayer).
+              cacheableResponse: { statuses: [200] },
+              expiration: { maxEntries: 20 },
+            },
+          },
+        ],
       },
     }),
   ],

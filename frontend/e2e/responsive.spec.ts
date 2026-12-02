@@ -111,10 +111,12 @@ test('service_worker_precaches_the_shell_but_no_api_or_animation_player', async 
   expect(sw).toContain('index.html');
   expect(sw).not.toMatch(/lottie/i);
   expect(sw).not.toMatch(/bigdatacloud|api\.example\.com|api\/v1/i);
-  // Exactly one route: the navigation fallback. Nothing is cached at runtime.
-  expect(sw.match(/registerRoute\(/g)).toHaveLength(1);
-  // Server paths are never answered with the app shell.
-  for (const path of ['api', 'docs', 'openapi', 'health', 'ready']) expect(sw, path).toContain(`/^\\/${path}`);
+  // Exactly two routes: the navigation fallback and our own art once viewed. Nothing else is cached at runtime.
+  expect(sw.match(/registerRoute\(/g)).toHaveLength(2);
+  expect(sw.match(/cacheName:\s*"[^"]+"/g)).toEqual(['cacheName:"atmos-art"']);
+  expect(sw).toContain('.startsWith("/art/")');
+  // Server paths and art are never answered with the app shell.
+  for (const path of ['art', 'api', 'docs', 'openapi', 'health', 'ready']) expect(sw, path).toContain(`/^\\/${path}`);
   // A new version takes over at once (autoUpdate), rather than waiting for every tab to close.
   expect(sw).toContain('skipWaiting()');
   expect(sw).toContain('clientsClaim()');
