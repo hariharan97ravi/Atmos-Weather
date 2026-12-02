@@ -387,9 +387,10 @@ const HARD_CASES: [string, MockOptions, string][] = [
   ],
 ];
 
-test('long_and_missing_values_fit', async ({ browser }) => {
-  expect(LONG_NAME).toHaveLength(60);
-  for (const [label, mock, expected] of HARD_CASES) {
+// One test per case: all of them in one test needed about the whole 30 s timeout and failed on a slow runner.
+for (const [label, mock, expected] of HARD_CASES) {
+  test(`long_and_missing_values_fit: ${label}`, async ({ browser }) => {
+    expect(LONG_NAME).toHaveLength(60);
     for (const size of [
       { width: 1024, height: 620 },
       { width: 1440, height: 780 },
@@ -419,8 +420,8 @@ test('long_and_missing_values_fit', async ({ browser }) => {
       expectNoClippingOrOverlap(fit, where);
       await context.close();
     }
-  }
-});
+  });
+}
 
 test('hourly_strip_scrolls_inside_its_tile_by_keyboard', async ({ page, context }) => {
   await mockServices(context);
