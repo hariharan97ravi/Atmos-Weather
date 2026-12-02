@@ -67,7 +67,7 @@ async def test_get_returns_fresh_then_stale_then_none() -> None:
 
 
 async def test_lru_evicts_least_recently_used() -> None:
-    cache = MemoryCache(max_entries=2)
+    cache = MemoryCache(max_entries=2, clock=FakeClock())
     await cache.set("a", 1, 60, 60)
     await cache.set("b", 2, 60, 60)
     await cache.get("a")  # "b" is now the oldest
@@ -79,7 +79,7 @@ async def test_lru_evicts_least_recently_used() -> None:
 
 
 async def test_overwrite_refreshes_recency_without_eviction() -> None:
-    cache = MemoryCache(max_entries=2)
+    cache = MemoryCache(max_entries=2, clock=FakeClock())
     await cache.set("a", 1, 60, 60)
     await cache.set("b", 2, 60, 60)
     await cache.set("a", 10, 60, 60)
