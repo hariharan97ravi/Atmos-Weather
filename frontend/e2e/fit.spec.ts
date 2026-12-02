@@ -291,7 +291,7 @@ test('fit_check_catches_hidden_content', async ({ page, context }) => {
 });
 
 /** Before the forecast arrives only the art tile shows; the footer must not sit below a stack of empty rows. */
-test('footer_follows_the_art_before_data', async ({ page, context }) => {
+test('footer_follows_the_art_before_data', async ({ page, context, browser }) => {
   await mockServices(context, { weather: 'error' });
   const place = async () => {
     await page.goto('/');
@@ -314,22 +314,46 @@ test('footer_follows_the_art_before_data', async ({ page, context }) => {
   const grid = await place();
   expect(grid.footer.bottom, 'grid').toBeLessThanOrEqual(grid.height);
 
-  const cdp = await context.newCDPSession(page);
-  try {
-    await cdp.send('Emulation.setDeviceMetricsOverride', {
-      width: 1114,
-      height: 705,
-      deviceScaleFactor: 1,
-      mobile: false,
-      displayFeature: { orientation: 'vertical', offset: 540, maskLength: 34 },
+  // The fold, in each state without a forecast: the art fills the first segment, the footer starts at the top of the second.
+  const hinge = { left: 540, right: 574 };
+  for (const state of ['loading', 'error', 'no place'] as const) {
+    const fold = await browser.newContext({ locale: 'en-GB', permissions: state === 'no place' ? [] : ['geolocation'], geolocation: { latitude: 48.8584, longitude: 2.2945 } });
+    await mockServices(fold, state === 'error' ? { weather: 'error' } : {});
+    if (state === 'loading') await fold.route('https://api.example.com/api/v1/weather**', () => undefined);
+    const tab = await fold.newPage();
+    if (state === 'no place') {
+      await tab.addInitScript(() => {
+        navigator.geolocation.getCurrentPosition = (_ok, fail) =>
+          fail?.({ code: 1, message: 'denied', PERMISSION_DENIED: 1, POSITION_UNAVAILABLE: 2, TIMEOUT: 3 } as GeolocationPositionError);
+      });
+    }
+    const cdp = await fold.newCDPSession(tab);
+    try {
+      await cdp.send('Emulation.setDeviceMetricsOverride', {
+        width: 1114,
+        height: 705,
+        deviceScaleFactor: 1,
+        mobile: false,
+        displayFeature: { orientation: 'vertical', offset: hinge.left, maskLength: hinge.right - hinge.left },
+      });
+    } catch {
+      test.skip(true, 'This browser cannot emulate a fold');
+    }
+    await tab.goto('/');
+    if (state === 'no place') await tab.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+    await expect(tab.locator('.atm-hero-message')).toBeVisible();
+    await expect(tab.locator('.atm-home')).toHaveAttribute('data-layout', 'fold');
+    const boxes = await tab.evaluate(() => {
+      const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect().toJSON() as DOMRect;
+      return { art: box('[data-tile="art"]'), panel: box('.atm-art'), footer: box('.atm-tile-footer') };
     });
-  } catch {
-    test.skip(true, 'This browser cannot emulate a fold');
+    // The art is the first segment's full height (less its padding), the footer wholly in the second, at its top.
+    expect(boxes.panel.height, `fold ${state}`).toBeGreaterThan(600);
+    expect(boxes.art.right, `fold ${state}`).toBeLessThanOrEqual(hinge.left);
+    expect(boxes.footer.left, `fold ${state}`).toBeGreaterThanOrEqual(hinge.right);
+    expect(boxes.footer.top, `fold ${state}`).toBeLessThanOrEqual(boxes.art.top + 1);
+    await fold.close();
   }
-  const fold = await place();
-  await expect(page.locator('.atm-home')).toHaveAttribute('data-layout', 'fold');
-  // Alone in the second segment, the footer starts at the top.
-  expect(fold.footer.top, 'fold').toBeLessThanOrEqual(fold.art.top + 1);
 });
 
 /** The longest realistic strings and the emptiest answers, at the smallest grid and a roomier one. */
@@ -657,6 +681,41 @@ test('rotate_on_last_page_keeps_it_valid', async ({ page, context }) => {
     });
     expect(focus, label).toBe(true);
   }
+});
+
+test('phone_page_survives_a_portrait_tablet', async ({ page, context }) => {
+  await mockServices(context);
+  // On the art page, the screen grows to a portrait tablet (no art page there) and back: still the art page.
+  await openPages(page, { width: 390, height: 844 }, 'light');
+  await page.setViewportSize({ width: 820, height: 1180 });
+  await expect(page.locator('.atm-home')).toHaveAttribute('data-art', 'apart');
+  expect(await restingPage(page)).toBe(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator('.atm-home')).toHaveAttribute('data-art', 'page');
+  expect(await restingPage(page)).toBe(0);
+  const { tiles, viewport } = await pageBoxes(page, 0);
+  expect(tiles.map((t) => t.id)).toEqual(['art']);
+  expect(inView(tiles[0]!.box, viewport)).toBe(true);
+});
+
+test('next_pressed_right_after_load_still_moves', async ({ page, context }) => {
+  await mockServices(context);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await expect(page.locator('.atm-card')).toHaveCount(11);
+  // Straight away, while the content is still settling: the browser may drop the smooth scroll then. Drop it for sure.
+  await page.evaluate(() => {
+    const scroller = document.querySelector<HTMLElement>('.atm-pages')!;
+    const original = scroller.scrollTo.bind(scroller);
+    scroller.scrollTo = ((options?: ScrollToOptions) => {
+      scroller.scrollTo = original;
+      if (options?.behavior !== 'smooth') original(options);
+    }) as typeof scroller.scrollTo;
+  });
+  await pager(page).getByRole('button', { name: 'Next page' }).click();
+  expect(await restingPage(page)).toBe(1);
+  const { tiles, viewport } = await pageBoxes(page, 1);
+  for (const { id, box } of tiles) expect(inView(box, viewport), id).toBe(true);
 });
 
 test('landscape_phone_scrolls_without_clipping', async ({ page, context }) => {

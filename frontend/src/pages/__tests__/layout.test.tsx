@@ -72,7 +72,8 @@ test('test_fold_keeps_tiles_off_the_fold', () => {
   expect(rows.length).toBeGreaterThan(0);
   for (const row of rows) expect(row).toHaveLength(2);
   expect(rows.every(([first]) => first === 'art')).toBe(true);
-  expect(rows.map(([, second]) => second)).toEqual(['pages', 'pager', 'footer']);
+  // Twice: the fold rule, and its before-the-forecast rule, which restates the areas.
+  expect(rows.map(([, second]) => second)).toEqual(['pages', 'pager', 'footer', 'pages', 'pager', 'footer']);
   // The art is outside the pages; the three tile pages swipe beside it.
   expect(root.querySelector(':scope > [data-tile="art"]')).not.toBeNull();
   expect(pageTiles(root)).toEqual(PHONE_PAGES.slice(1));
@@ -196,11 +197,51 @@ test('test_layout_change_keeps_a_shown_page', () => {
   expect(screen.queryByRole('navigation', { name: 'Pages' })).toBeNull();
   rerender(<Dashboard layout="pages" tiles={tiles} footer={footer} />);
   expect(current()).toBe(3);
-  // Fewer pages (the forecast is reloading): the index is clamped to a page that exists.
+  // Fewer pages (the forecast is reloading): the dots show the nearest page that exists...
   const fewer = { ...tiles, air: null, sun: null, rainFeels: null, visPressure: null };
   rerender(<Dashboard layout="pages" tiles={fewer} footer={footer} />);
   expect(screen.getAllByRole('button', { name: /^Page / })).toHaveLength(3);
   expect(current()).toBe(2);
+  // ...and the chosen page comes back with them.
+  rerender(<Dashboard layout="pages" tiles={tiles} footer={footer} />);
+  expect(current()).toBe(3);
+});
+
+test('test_phone_page_survives_a_tablet_or_fold', () => {
+  const footer = <p>Footer</p>;
+  stubScreen(false);
+  const { container, rerender } = render(<Dashboard layout="pages" tiles={tiles} footer={footer} />);
+  // On the art page, to a portrait tablet (where the art is not a page) and back: still the art page.
+  stubScreen(true);
+  rerender(<Dashboard layout="pages" tiles={tiles} footer={footer} />);
+  expect(current()).toBe(0);
+  stubScreen(false);
+  rerender(<Dashboard layout="pages" tiles={tiles} footer={footer} />);
+  expect(current()).toBe(0);
+  expect(screen.getAllByRole('button', { name: /^Page / })).toHaveLength(4);
+  // On the 10-day page, to the fold and back: still the 10-day page.
+  sized(container.firstElementChild!);
+  fireEvent.click(screen.getByRole('button', { name: /^Page 3 / }));
+  rerender(<Dashboard layout="fold" tiles={tiles} footer={footer} />);
+  expect(current()).toBe(1);
+  rerender(<Dashboard layout="pages" tiles={tiles} footer={footer} />);
+  expect(current()).toBe(2);
+});
+
+test('test_a_dropped_smooth_scroll_is_finished', async () => {
+  stubScreen(false);
+  const { container } = render(<Dashboard layout="pages" tiles={tiles} footer={<p>Footer</p>} />);
+  const { scroller } = sized(container.firstElementChild!);
+  // The browser drops the smooth scroll: nothing moves and no scroll event comes.
+  const scrollTo = vi.fn((options: ScrollToOptions) => {
+    if (options.behavior !== 'smooth') scroller.scrollLeft = options.left ?? 0;
+  });
+  scroller.scrollTo = scrollTo as unknown as typeof scroller.scrollTo;
+  fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+  // The fallback goes to the page asked for, at once.
+  await waitFor(() => expect(scroller.scrollLeft).toBe(360), { timeout: 2000 });
+  expect(scrollTo).toHaveBeenLastCalledWith({ left: 360, behavior: 'auto' });
+  expect(current()).toBe(1);
 });
 
 test('test_credits_include_open_meteo_attribution', () => {

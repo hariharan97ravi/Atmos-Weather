@@ -65,12 +65,13 @@ test('nothing_crosses_the_fold', async ({ page, context }) => {
   // The art on the first segment; the three tile pages swipe on the second, one at a time.
   const dots = page.getByRole('navigation', { name: 'Pages' }).getByRole('button', { name: /^Page / });
   await expect(dots).toHaveCount(3);
+  const cards = [4, 1, 6];
   for (let k = 0; k < 3; k++) {
     await dots.nth(k).click();
     await expect(dots.nth(k)).toHaveAttribute('aria-current', 'true');
     await expect.poll(() => page.locator('.atm-pages').evaluate((el, at) => Math.abs(el.scrollLeft - at * el.clientWidth), k)).toBeLessThan(1);
     // What shows of each: cards on the other pages are clipped by the pages' scroller, so only its visible part counts.
-    const boxes = await page.$$eval('.atm-card, .atm-hero, .atm-toolbar, .atm-footer, .atm-pager', (els) =>
+    const boxes = await page.$$eval('.atm-art, .atm-card, .atm-hero, .atm-toolbar, .atm-footer, .atm-pager', (els) =>
       els.flatMap((el) => {
         const { top, bottom, left: start, right: end } = el.getBoundingClientRect();
         const clip = el.closest('.atm-pages')?.getBoundingClientRect();
@@ -79,8 +80,8 @@ test('nothing_crosses_the_fold', async ({ page, context }) => {
         return right > left ? [{ left, right, top, bottom, text: el.textContent?.slice(0, 20) }] : [];
       }),
     );
-    // The art's hero, toolbar and the footer and page buttons, and at least one card.
-    expect(boxes.length).toBeGreaterThan(4);
+    // The art panel, its hero and toolbar, the footer, the page buttons and exactly this page's cards.
+    expect(boxes.length, `page ${k + 1}`).toBe(5 + cards[k]!);
     for (const box of boxes) {
       const crosses = box.left < hinge.right && box.right > hinge.left;
       expect(crosses, `page ${k + 1}: ${JSON.stringify(box)}`).toBe(false);
@@ -89,7 +90,7 @@ test('nothing_crosses_the_fold', async ({ page, context }) => {
     const shown = await page.locator('.atm-page').nth(k).locator('.atm-card').evaluateAll((els) =>
       els.map((el) => el.getBoundingClientRect().toJSON() as DOMRect),
     );
-    expect(shown.length).toBeGreaterThan(0);
+    expect(shown.length).toBe(cards[k]);
     for (const box of shown) {
       expect(box.left >= hinge.right && box.right <= 1114 && box.top >= 0 && box.bottom <= 705, `page ${k + 1}: ${JSON.stringify(box)}`).toBe(true);
     }

@@ -444,6 +444,14 @@
   }
 
   /* Before the forecast, the footer starts at the top of its segment. */
-  .atm-home[data-layout='fold']:not(:has(> .atm-pages)) { grid-template-rows: 0 0 1fr; row-gap: 0; }
+  /* Restates the areas: the tablet's art-alone rule (more specific) must not stack the fold in one column. */
+  .atm-home[data-layout='fold']:not(:has(> .atm-pages)) {
+    grid-template-rows: 0 0 1fr;
+    grid-template-areas:
+      "art pages"
+      "art pager"
+      "art footer";
+    row-gap: 0;
+  }
   .atm-home[data-layout='fold'] > .atm-tile-footer { align-self: start; }
 }

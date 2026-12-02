@@ -46,13 +46,12 @@ export function Dashboard({ layout, tiles, footer }: DashboardProps) {
   const apart = layout === 'fold' || tallTablet;
   // Pages with nothing on them yet (before the forecast) are left out, so there is nothing empty to swipe to.
   const shown = PHONE_PAGES.flatMap((ids, n) => ((apart && n === 0) || !ids.some((id) => tiles[id] != null) ? [] : [n]));
-  // The wanted page, or the nearest shown one before it.
+  // The page shown: the chosen one, or the nearest shown one before it. Only the view is clamped; the choice
+  // stays, so a trip to a tablet, a fold or the grid (or a reload with fewer pages) comes back to it.
   let at = 0;
   shown.forEach((n, k) => {
     if (n <= page) at = k;
   });
-  // Clamped when the layout or the pages change, so the dots always name a page that exists.
-  if (layout !== 'grid' && shown.length > 0 && shown[at] !== page) setPage(shown[at]!);
 
   const atRef = useRef(at);
   useLayoutEffect(() => {
@@ -70,6 +69,13 @@ export function Dashboard({ layout, tiles, footer }: DashboardProps) {
       if (child instanceof HTMLElement && child.dataset.page) setPage(Number(child.dataset.page));
     }, ms);
   };
+  // After a page button: makes sure the scroll got there (see go). A touch or wheel on the pages cancels it.
+  const finish = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  useEffect(() => {
+    const timers = [timer, finish];
+    return () => timers.forEach((t) => clearTimeout(t.current));
+  }, []);
 
   // On mount and whenever the width changes (rotation, resizing, folding), the current page goes back in place.
   useEffect(() => {
@@ -105,10 +111,15 @@ export function Dashboard({ layout, tiles, footer }: DashboardProps) {
   const go = (k: number) => {
     if (!scroller || k < 0 || k >= shown.length || k === at) return;
     setPage(shown[k]!);
+    // A settle still pending from an earlier swipe must not undo this.
+    clearTimeout(timer.current);
     scroller.scrollTo({ left: k * scroller.clientWidth, behavior: reduced ? 'auto' : 'smooth' });
-    // A settle still pending from an earlier swipe must not undo this. And if the browser drops the smooth
-    // scroll (it can, while content is still settling after load), the dots go back to the page really shown.
-    settleAfter(1000);
+    // The browser can drop a smooth scroll (while content is still settling after load): then jump there.
+    clearTimeout(finish.current);
+    finish.current = setTimeout(() => {
+      const left = k * scroller.clientWidth;
+      if (scroller.isConnected && Math.abs(scroller.scrollLeft - left) >= 1) scroller.scrollTo({ left, behavior: 'auto' });
+    }, 1000);
   };
 
   // Keyboard focus moving onto another page brings that page into view.
@@ -139,6 +150,8 @@ export function Dashboard({ layout, tiles, footer }: DashboardProps) {
           style={{ gridArea: 'pages' }}
           onFocus={follow}
           onScroll={() => settleAfter(120)}
+          onPointerDown={() => clearTimeout(finish.current)}
+          onWheel={() => clearTimeout(finish.current)}
         >
           {shown.map((n, k) => (
             <div key={n} className="atm-page" data-page={n} role="group" aria-label={label(k)}>
