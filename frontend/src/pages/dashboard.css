@@ -152,6 +152,9 @@
   gap: 6px;
   min-height: 0;
   padding-block: 1px;
+  /* Each day takes an equal share of the spare height, its content centred between the dividers. */
+  flex: 1;
+  align-content: center;
   /* Grows a little on tall screens, like the other tile text, so ten days do not look sparse. */
   font-size: clamp(0.9375rem, 0.9375rem + max(0px, 0.5vh - 3.25px), 1.125rem);
   line-height: 1.3;
@@ -355,6 +358,9 @@
   min-height: 0;
   padding-block: 2px;
   line-height: 1.35;
+  /* An equal share of the page's spare height, centred between the dividers. */
+  flex: 1;
+  align-content: center;
 }
 /* The day's rain chance beside its icon, not under it, so ten days fit a phone's page. */
 .atm-home:not([data-layout='grid']) .atm-day > span:nth-child(2) {

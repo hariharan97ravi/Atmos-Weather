@@ -10,7 +10,7 @@
 
 | Layer | Default |
 |-------|---------|
-| L01 Frontend | React + TypeScript + Vite + Tailwind + Framer Motion + Lottie; installable PWA (service worker, offline last forecast); gyroscope (DeviceOrientation) + mouse parallax; performance tiers + reduced-motion |
+| L01 Frontend | React + TypeScript + Vite + Tailwind + Framer Motion + painted video loops with poster fallback (Lottie replaced); installable PWA (service worker, offline last forecast); gyroscope (DeviceOrientation) + mouse parallax; performance tiers + reduced-motion |
 | L02 API | FastAPI + Python 3.12 (project-local venv at `backend/.venv`) + Pydantic v2 (thin proxy over Open-Meteo: normalize, cache, hide keys) |
 | L03 Database | None in v1 (stateless); saved places and settings stay on the device (IndexedDB/localStorage). N/A in scorecard |
 | L04 Auth | None in v1 (anonymous public access). N/A in scorecard |

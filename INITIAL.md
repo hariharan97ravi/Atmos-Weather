@@ -28,7 +28,7 @@
 |-------|--------|
 | Backend | FastAPI + Python 3.12, in a project-local virtual environment (thin proxy: fetch, cache, rate-limit, hide keys) |
 | Frontend | React + TypeScript + Vite, installable PWA (service worker, offline last forecast) |
-| UI | Tailwind + Framer Motion; Lottie for character animation; Canvas/WebGL (or CSS) for weather scenes |
+| UI | Tailwind + Framer Motion; painted video loops with poster fallback for the girl and puppy (Lottie was replaced); Canvas/WebGL (or CSS) for weather scenes |
 | Database | None in v1 (stateless). Saved places and settings stay on the device (IndexedDB/localStorage) |
 | Auth | None in v1 (anonymous public access) |
 | LLM primary | None |
@@ -136,9 +136,9 @@ Tier is chosen automatically from device capability and a quick frame-rate check
 | Visibility | Fog fading in and out |
 | Pressure | Gauge needle settling |
 | Precipitation | Falling drops sized to the amount |
-| Hourly / 10-day | Staggered reveal and smooth scroll; temperature bar fills |
+| Hourly / 10-day | Staggered reveal and smooth scroll; temperature bar fills; condition icons move gently (the builder may animate only some where many are on screen) |
 
-All card animations follow the performance tiers above.
+All card animations follow the performance tiers above, and stop when the person turns on "Pause animations" (Settings or the art panel).
 
 ---
 
@@ -154,12 +154,13 @@ All card animations follow the performance tiers above.
 | Night | Asleep or stargazing |
 | Other conditions | Neutral idle (to be listed in the PRP) |
 
-**Production route:** Ready-made Lottie animations from a library such as LottieFiles (the owner's chosen route).
-- Only licences that allow free use in a public app. Record the source, author, licence and required credit for each file in `docs/ASSETS.md`.
-- Keep one consistent style: take them from one artist or collection where possible.
-- Any mood without a good match gets a simple placeholder until a better asset is found.
-- Characters are loaded lazily, paused when off screen, and skipped in the Low tier.
-- Characters must be swappable: the app asks for a "mood" and gets an animation, so assets can be replaced later with custom art without touching other code.
+**Production route:** Painted art, one tall 3:4 picture per mood, each with a poster (still) and a seamless 4 to 8 s looping video. This replaces the earlier ready-made Lottie route; the Lottie player was removed. Prompts, tool candidates and export steps are in `docs/art/PROMPTS.md`.
+- Moods: `sunny_play`, `rain_splash`, `window_sad`, `night_sleep`, `idle`. One character sheet comes first, and all five paintings are based on it so the girl and puppy stay the same.
+- Only tools, plans or artists whose terms allow free use on a public website. Record the file, mood, how it was made, the terms, the required credit and the owner's approval date for each file in `docs/ASSETS.md`. The owner approves the tool and every finished file; nothing is signed up for or paid for without that approval.
+- Budgets per mood: video at most 1.5 MB (MP4 H.264, WebM only if meaningfully smaller), poster at most 150 KB. Videos are muted, inline, with no sound track or controls.
+- The poster shows first; the video loads after, for the current mood only, and fades in. Poster only for reduced motion, the Low tier, Data Saver, refused autoplay or any load error. The video pauses when the tab or panel is off screen, and with "Pause animations".
+- Any mood without approved files shows our own drawn placeholder (`frontend/src/art/Placeholder.tsx`) on a painted-colour backdrop.
+- Art must be swappable: the app asks for a "mood" and gets artwork, so files can be replaced by registering them in `frontend/src/art/manifest.ts` without touching other code.
 
 ---
 
@@ -168,9 +169,10 @@ All card animations follow the performance tiers above.
 **Description:** One codebase that adapts to every screen.
 
 **Rules:**
-- Phone: single-column, card grid, large-thumb targets.
-- Tablet and foldable: multi-column card grid. Use viewport-segment media queries so a fold does not cut through a card, and adapt when a foldable changes between folded and unfolded.
-- Desktop: centered, max-width layout with larger scene and mouse parallax.
+- Desktop and wide screens (1024 x 620 and up): one no-scroll grid. The art panel sits at the left, and the tiles (hourly curve, 10-day, wind, UV, humidity, air quality, sun, precipitation and feels like, visibility and pressure) fill the rest, with the Open-Meteo attribution always visible. Nothing is clipped; when enlarged text cannot fit, the page scrolls instead.
+- Phone: swipe pages with large-thumb targets and no vertical scroll on a page: the art and hero first, then groups of tiles, with dots, buttons and keyboard to move between pages. The attribution shows on every page. A portrait tablet shows the art above three pages.
+- Foldable: viewport-segment media queries so nothing crosses the fold; the art sits on one side and the tile pages on the other, and it adapts when the device folds or unfolds.
+- Mouse parallax on desktop and tilt on phones move the art slightly.
 - Installable (manifest + icons), offline shell, last forecast available offline.
 - Light and dark theme follow the system, scenes set the mood.
 
@@ -242,13 +244,13 @@ Not in v1 (planned later): rain radar map, severe weather alerts, push notificat
 - [ ] Gyroscope effect works on iPhone (after the one-time prompt) and on Android; mouse parallax works on desktop; both fall back gracefully
 - [ ] Sustained 60 fps scene on a recent phone and at least 30 fps on a low-end phone in its automatic tier
 - [ ] `prefers-reduced-motion` turns off parallax and heavy animation
-- [ ] Layout is correct at phone, tablet, foldable (folded and unfolded) and desktop sizes with no horizontal scroll
+- [ ] Layout is correct at phone, tablet, foldable (folded and unfolded) and desktop sizes with no horizontal scroll, and no page scroll or clipped tile at 1024x620 and up
 - [ ] One IP sending 100+ requests per minute is limited, other users are unaffected
 - [ ] Cache hit rate of 90%+ in the load test, and the app serves stale data (with a notice) when the upstream is down
 - [ ] No API key or precise coordinate appears in the frontend bundle, Git or logs
 - [ ] 80%+ backend test coverage, frontend tests pass in CI
 - [ ] Docker builds, `/health` and `/ready` return 200
-- [ ] Open-Meteo attribution and every Lottie asset credit are shown in the app and listed in `docs/ASSETS.md`
+- [ ] Open-Meteo attribution and the credit for every art file are shown in the app, and every art file has a complete row in `docs/ASSETS.md`
 - [ ] Layers scored in `docs/LAYER-SCORECARD.md`, with L03, L04 and L06 marked N/A and the others PASS
 
 ---

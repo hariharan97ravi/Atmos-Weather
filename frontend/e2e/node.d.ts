@@ -1,6 +1,7 @@
 // The few Node APIs the e2e files and the assets check use; the project has no @types/node.
 declare module 'node:fs/promises' {
-  export function writeFile(path: string, data: Uint8Array): Promise<void>;
+  export function writeFile(path: string, data: Uint8Array | string): Promise<void>;
+  export function mkdir(path: string, options?: { recursive?: boolean }): Promise<void>;
 }
 declare module 'node:fs' {
   export function readdirSync(path: URL): string[];
