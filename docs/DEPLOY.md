@@ -22,14 +22,9 @@ browser ──> https://NAME.pages.dev  (Cloudflare Pages: the app's files)
 
 ## 1. Decide before you push anything
 
-1. **Git history: the `.venv` folder.** Checked with git on 2026-12-02 **(run)**:
-   - The branch had 53 commits when this was counted. Only the **second** one, `9f646fc` "docs: spec, rules and plan", contains the Python `.venv` folder (1,031 files under `.venv/`). The third, `1b70ac9`, removed it.
-   - It holds no secret that we know of, but anyone who clones the repository downloads it.
-   - Removing it means rewriting history with a history-rewriting tool (the `git filter-repo` family of commands). **A rewrite changes the ID of that commit and of every later commit (all later ones).** Old IDs in notes and reports then point nowhere.
-   - Decide **before the first push**. After a push, a rewrite needs a force-push, and copies already cloned keep the old history.
-   - Keep a backup copy of the whole repository folder before any rewrite.
-2. **What every commit reveals.** Every commit records its author's name and email address. Here that is a personal email address on every commit. After a push to a public repository, anyone can read it. Decide before the first push whether that is acceptable. Changing it is also a history rewrite, so do it together with item 1. GitHub's private-email options were not read today: **not confirmed**.
-3. **Commit trailers.** Commit messages end with `Co-Authored-By:` lines: most say `Claude Sonnet 5.5`, 2 say `Claude Opus 5.5` (`79d4397` and `22255b3`), and the first two commits have none (counted with git, **(run)**). Rewording them is also a history rewrite.
+1. **Git history: done on 2026-12-02.** The `.venv` folder (1,031 files) was removed from every commit, and every commit now uses the author `hariharan97ravi` with GitHub's private "noreply" address, so no personal email is in the history **(run: `git log` shows one identity; no `.venv` path in any commit)**. All commit IDs changed, so IDs in old notes point nowhere. Copies cloned earlier keep the old history.
+2. **Commit identity.** Keep GitHub's setting "Keep my email addresses private" on, and "Block command line pushes that expose my email" on, so a later commit cannot reveal it. These settings were not read today: **not confirmed**.
+3. **Commit trailers.** Commit messages end with `Co-Authored-By:` lines (mostly `Claude Sonnet 5.5`). Rewording them would be another history rewrite; they are kept.
 4. **Address.** Every Pages project gets an address at `PROJECT-NAME.pages.dev`, and you choose the name when you create the project ([Pages custom domains](https://developers.cloudflare.com/pages/configuration/custom-domains/)).
    - Choose the name carefully. The installed app and the saved places live in the browser *for that exact address*. If the address ever changes, every user loses their saved places and must install the app again.
    - A real domain can be added later, but the same loss applies when users move to it.

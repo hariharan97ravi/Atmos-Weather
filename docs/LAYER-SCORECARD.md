@@ -33,7 +33,7 @@ Local results on 2026-12-02:
 
 ## Manual steps, in order
 
-1. Decide on the Git history (`.venv` in the second commit, `9f646fc`; a rewrite changes all later commit IDs), the author email visible in every commit, and the commit trailers. Then push (`docs/DEPLOY.md` sections 1 and 2).
+1. Git history is clean (rewritten 2026-12-02). Check GitHub's email-privacy settings (`docs/DEPLOY.md` section 1), then push (section 2).
 2. Push, and check that all four CI jobs go green on GitHub.
 3. Make the origin secret and deploy the backend with one copy (`DEPLOY.md` 3 and 4), including the request-log exclusion.
 4. Create the Pages project with its variables and secrets (`DEPLOY.md` 5).
