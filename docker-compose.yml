@@ -8,8 +8,13 @@ services:
     env_file:
       - path: .env
         required: false # not needed to build; production needs ORIGIN_SECRET at run time
+    environment:
+      # Keeps the container port equal to the published one when PORT is set on the host or in .env.
+      PORT: ${PORT:-8080}
     ports:
-      - "8080:8080"
+      # Loopback only. On a host that must be reachable from outside, change the left side to
+      # "${PORT:-8080}:${PORT:-8080}" (or put a reverse proxy in front).
+      - "127.0.0.1:${PORT:-8080}:${PORT:-8080}"
     restart: unless-stopped
     read_only: true
     tmpfs:

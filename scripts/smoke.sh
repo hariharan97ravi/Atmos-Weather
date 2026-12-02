@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # Smoke test for a production-mode Atmos backend.
-# Usage: scripts/smoke.sh <base-url> [origin-secret]
-# The secret (optional) enables the checks that need to pass the origin lock; it is never printed.
+# Usage: ORIGIN_SECRET=... scripts/smoke.sh <base-url>
+# ORIGIN_SECRET (optional, from the environment, never argv) enables the checks that must pass the
+# origin lock. It is never printed, and xtrace is turned off so `bash -x` cannot leak it either.
+{ set +x; } 2>/dev/null
 set -euo pipefail
 
 base="${1:-}"
-secret="${2:-}"
-[ -n "$base" ] || { echo "usage: $0 <base-url> [origin-secret]" >&2; exit 2; }
+secret="${ORIGIN_SECRET:-}"
+[ -n "$base" ] || { echo "usage: ORIGIN_SECRET=... $0 <base-url>" >&2; exit 2; }
 command -v curl >/dev/null 2>&1 || { echo "FAIL: curl is required but not installed" >&2; exit 2; }
 base="${base%/}"
 
@@ -35,11 +37,9 @@ status 403 "api with wrong secret" -H "X-Origin-Secret: wrong-secret-value" "$ap
 
 if [ -n "$secret" ]; then
   # The secret goes to curl through a config on stdin so it never shows in the process list.
-  with_secret() { printf 'header = "X-Origin-Secret: %s"
-' "$secret" | curl -sS -m 20 -K - "$@"; }
+  with_secret() { printf 'header = "X-Origin-Secret: %s"\n' "$secret" | curl -sS -m 20 -K - "$@"; }
   # Status code only: the body is discarded through tail (curl -o /dev/null fails on native Windows curl).
-  code_of() { with_secret -w '
-%{http_code}' "$1" | tail -n 1; }
+  code_of() { with_secret -w '\n%{http_code}' "$1" | tail -n 1; }
   [ "$(code_of "$base/ready")" = "200" ] || fail "/ready with secret: expected 200"
   pass "/ready with secret -> 200"
   [ "$(code_of "$base/docs")" = "404" ] || fail "/docs reachable: production must disable docs"
@@ -50,7 +50,7 @@ if [ -n "$secret" ]; then
   [ "$code" != "403" ] || fail "api with correct secret still returns 403"
   pass "api with correct secret -> $code (not 403)"
 else
-  echo "note: no secret given; /ready and docs-disabled checks skipped"
+  echo "note: ORIGIN_SECRET not set; /ready and docs-disabled checks skipped"
 fi
 
 echo "SMOKE PASSED"
