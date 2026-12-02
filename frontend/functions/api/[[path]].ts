@@ -37,7 +37,8 @@ function error(status: number, code: string, extra: Record<string, string> = {})
 
 /** The backend base URL without trailing slashes, or null unless https (http only for localhost), with no extras. */
 function originBase(value: string | undefined): string | null {
-  if (!value) return null;
+  // Checked on the raw text: a bare "#" or "?" (or "@") parses to empty parts but would still misroute.
+  if (!value || /[?#@]/.test(value)) return null;
   let url: URL;
   try {
     url = new URL(value);
@@ -46,8 +47,8 @@ function originBase(value: string | undefined): string | null {
   }
   const local = url.hostname === 'localhost' || url.hostname === '127.0.0.1';
   const schemeOk = url.protocol === 'https:' || (url.protocol === 'http:' && local);
-  if (!schemeOk || url.username || url.password || url.search || url.hash) return null;
-  return url.href.replace(/\/+$/, '');
+  if (!schemeOk) return null;
+  return `${url.origin}${url.pathname}`.replace(/\/+$/, '');
 }
 
 function isJsonType(contentType: string | null): boolean {
@@ -92,7 +93,8 @@ export async function onRequest({ request, env }: ProxyContext, fetcher: typeof 
     upstreamHeaders = upstream.headers;
     contentType = upstream.headers.get('Content-Type');
     body = await upstream.text();
-    // Only JSON goes back: an HTML error page or a redirect could carry the backend's address.
+    // Only JSON goes back, and never a redirect: an HTML error page or a Location could carry the backend's address.
+    if (status >= 300 && status < 400) throw new Error('redirect');
     if (!isJsonType(contentType)) throw new Error('not json');
     JSON.parse(body);
   } catch {

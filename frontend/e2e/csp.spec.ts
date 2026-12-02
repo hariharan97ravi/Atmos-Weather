@@ -126,7 +126,10 @@ test('app_runs_under_the_shipped_csp', async ({ page, context }) => {
 
   // The service worker installs and then serves the page.
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null, undefined, { timeout: 10_000 });
-  await page.reload();
+  const fromWorker = await page.reload();
+  expect(fromWorker?.fromServiceWorker()).toBe(true);
+  // The worker's precached page keeps the policy it was served with.
+  expect(fromWorker?.headers()['content-security-policy']).toBe(SITE_HEADERS['content-security-policy']);
   await expect(page.locator('.atm-art-media video')).toHaveAttribute('data-playing', 'true');
 
   expect(await violations.events()).toEqual([]);

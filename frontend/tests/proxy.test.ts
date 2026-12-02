@@ -192,6 +192,23 @@ test('backend_html_or_timeout_is_502_json', async () => {
   }
 });
 
+test('backend_redirect_is_502_even_with_json', async () => {
+  for (const status of [301, 302, 303, 307, 308, 300, 304]) {
+    const { response } = call(
+      '/api/v1/weather',
+      {},
+      fakeFetch(() => new Response(status === 304 ? null : '{"moved":true}', { status, headers: { 'Content-Type': 'application/json', Location: `${ORIGIN}/x` } })),
+    );
+    await expectError(response, 502, 'upstream_unavailable');
+  }
+});
+
+test('origin_url_with_a_path_keeps_it', async () => {
+  const { response, fetcher } = call('/api/v1/weather?q=1', {}, fakeFetch(), { ...env, ORIGIN_URL: `${ORIGIN}/base/` });
+  expect((await response).status).toBe(200);
+  expect(sent(fetcher).url).toBe(`${ORIGIN}/base/api/v1/weather?q=1`);
+});
+
 test('backend_json_errors_pass_through', async () => {
   const { response } = call(
     '/api/v1/weather',
@@ -238,6 +255,12 @@ test('missing_env_is_500', async () => {
     { ORIGIN_URL: 'ftp://atmos-backend.example.com', ORIGIN_SECRET: SECRET },
     { ORIGIN_URL: 'https://user:pass@atmos-backend.example.com', ORIGIN_SECRET: SECRET },
     { ORIGIN_URL: 'https://atmos-backend.example.com/base?x=1', ORIGIN_SECRET: SECRET },
+    // A bare "#" or "?" parses to an empty hash/search but would still misroute the joined URL.
+    { ORIGIN_URL: 'https://atmos-backend.example.com/#', ORIGIN_SECRET: SECRET },
+    { ORIGIN_URL: 'https://atmos-backend.example.com/?', ORIGIN_SECRET: SECRET },
+    { ORIGIN_URL: 'https://atmos-backend.example.com#', ORIGIN_SECRET: SECRET },
+    { ORIGIN_URL: 'https://@atmos-backend.example.com', ORIGIN_SECRET: SECRET },
+    { ORIGIN_URL: 'https://user@atmos-backend.example.com', ORIGIN_SECRET: SECRET },
   ]) {
     const { response, fetcher } = call('/api/v1/weather', {}, fakeFetch(), environment);
     // The body is exactly {"error":"not_configured"}: no address in it.
