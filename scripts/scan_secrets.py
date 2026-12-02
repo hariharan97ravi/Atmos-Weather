@@ -3,7 +3,7 @@
 Usage: python scripts/scan_secrets.py [repo-dir]   (exit 1 on a finding, 0 when clean)
 
 Scans the files Git tracks (the working-tree copy), not history. Findings print the
-file, line and kind, never the value itself.
+file, line and kind, never the value itself. Known gaps: see docs/SECURITY.md.
 """
 
 import re
@@ -12,7 +12,9 @@ import sys
 from pathlib import Path
 
 PATTERNS = {
-    "private key": re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
+    "private key": re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----"),
+    "JWT": re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}"),
+    "bearer token": re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/-]{16,}=*"),
     "AWS access key": re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"),
     "GitHub token": re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{22,})"),
     "Slack token": re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}"),
@@ -20,10 +22,10 @@ PATTERNS = {
     "API secret key": re.compile(r"\b(?:sk-(?:ant-|proj-)?[A-Za-z0-9_\-]{20,}|[sr]k_live_[A-Za-z0-9]{16,})"),
     "Sentry DSN with key": re.compile(r"https://[0-9a-f]{32}@"),
     # `openssl rand -hex 32` output. Image digests follow "sha256:", which the look-behind skips.
-    "long hex value": re.compile(r"(?<![0-9a-fA-F:])[0-9a-f]{48,}(?![0-9a-fA-F])"),
+    "long hex value": re.compile(r"(?<![0-9a-fA-F:])(?:[0-9a-f]{48,}|[0-9A-F]{48,})(?![0-9a-fA-F])"),
 }
-# NAME=value or "name": "value" where the name says secret. Values without a digit
-# (placeholders, variable names) are skipped; see _looks_secret.
+# NAME=value or "name": "value" where the name says secret. Placeholders and variable
+# names (no digit) are skipped; see _looks_secret.
 ASSIGNMENT = re.compile(
     r"(?i)[a-z0-9_]*(?:secret|token|password|passwd|api_?key|private_?key|dsn)[a-z0-9_]*['\"]?"
     r"\s*[:=]\s*['\"]?([^\s'\"`#,;()]+)"
@@ -45,6 +47,8 @@ ALLOW = {
 def _looks_secret(value: str) -> bool:
     if value.startswith(("$", "{", "<", "%")):
         return False  # a variable or template reference, not a value
+    if re.fullmatch(r"[0-9a-fA-F]{16,}", value):
+        return True  # hex of any case, even all digits
     return len(value) >= 12 and any(c.isdigit() for c in value) and any(c.isalpha() for c in value)
 
 

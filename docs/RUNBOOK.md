@@ -18,7 +18,7 @@ Commands are **(not run)** unless marked: they need your accounts. Names in CAPI
 
 - Site: `https://PROJECT-NAME.pages.dev`. Backend: `https://YOUR-BACKEND-ADDRESS`.
 - Backend health: `https://YOUR-BACKEND-ADDRESS/health` gives 200 with no secret. Every other path gives 403 without the secret.
-- When the API fails, the app keeps showing the last forecast it saved, with an "updated X min ago" note.
+- When the API fails, the app keeps showing the last forecast it saved, with a note such as "Updated 12 min ago".
 - After-deploy findings to record here (from `docs/DEPLOY.md` step 6): visitor IP check result ______, CDN `Age`/`CF-Cache-Status` seen ______, Functions count per page view ______.
 
 ## Redeploy from Git (also: start from nothing)
@@ -41,7 +41,10 @@ Commands are **(not run)** unless marked: they need your accounts. Names in CAPI
 Use it when the backend must stop answering, for example during a fix or while you sort out a leaked secret.
 
 1. Set `MAINTENANCE_MODE=true` on the backend and redeploy (on Cloud Run: change the variable in the service's settings, or use `--update-env-vars MAINTENANCE_MODE=true` **(not run)**).
-   - Accepted values for on: `true`, `1`, `yes`, `on` (any capitals). For off: `false`, `0`, `no`, `off`. **An empty value, spaces around the word, or any other word stops the backend from starting.** (Checked against the settings code on 2026-12-02.)
+   - Turns it on: `true`, `t`, `yes`, `y`, `on`, `1`, in any capitals (`TRUE`, `Yes`).
+   - Turns it off: `false`, `f`, `no`, `n`, `off`, `0`, in any capitals.
+   - **Stops the backend from starting:** an empty value, a space before or after the word (`" true"`, `"on "`), and anything else (`enabled`, `2`, `1.0`).
+   - Checked by loading the real settings with each value on 2026-12-02 **(run)**.
 2. Effect: every `/api/` request gets `503 {"error":"maintenance","retry_after":300}` with `Retry-After: 300`. `/health` stays 200, so the host does not restart it in a loop. `/ready` gives 503. The app keeps showing its saved forecast and retries later.
 3. To end it, set `MAINTENANCE_MODE=false` and redeploy.
 
@@ -54,9 +57,25 @@ The backend accepts **exactly one** secret. So there is always a short gap, betw
 Least-bad order, because the Pages side takes longer (it rebuilds):
 1. Make a new secret (`docs/DEPLOY.md` step 3). Save it in the password manager as a new entry.
 2. Cloudflare: change `ORIGIN_SECRET` (Production) to the new value and start a new deployment. Until the new deployment is live, the old one should keep using the old value. This is **not confirmed**: watch the site.
-3. The moment the Pages deployment shows as live, update the backend. On Cloud Run: add the new value as version 2 of `atmos-origin-secret`, then redeploy with `--update-secrets ORIGIN_SECRET=atmos-origin-secret:2` **(not run)**.
-4. Check `docs/DEPLOY.md` step 6, checks 2 and 4.
-5. Delete the old secret version and the old password-manager entry.
+3. Before switching, store the new value as the next version of the secret. In Git Bash **(not run)**:
+   ```bash
+   read -rs S                        # paste the NEW secret, press Enter; nothing is shown
+   printf '%s' "$S" | gcloud secrets versions add atmos-origin-secret --data-file=-
+   unset S
+   gcloud secrets versions list atmos-origin-secret   # note the new version number, e.g. 2
+   ```
+   This does not change the running backend yet: it is pinned to a version number. (`versions add` is from Google's [add a secret version](https://docs.cloud.google.com/secret-manager/docs/add-secret-version) page, read 2026-12-02. `versions list` was not read today: **not confirmed**.)
+4. The moment the Pages deployment shows as live, switch the backend. Run the step 6 deploy command from `docs/DEPLOY.md` again with the new version number **(not run)**:
+   ```bash
+   gcloud run deploy atmos-api --image REGION-docker.pkg.dev/PROJECT/atmos/api:CURRENT-TAG \
+     --region REGION --port 8080 --max 1 --min 0 \
+     --service-account atmos-api@PROJECT.iam.gserviceaccount.com \
+     --allow-unauthenticated \
+     --env-vars-file ../atmos-env.yaml \
+     --update-secrets ORIGIN_SECRET=atmos-origin-secret:2
+   ```
+5. Check `docs/DEPLOY.md` section 6, checks 2 and 4.
+6. Disable or destroy the old secret version, and delete the old password-manager entry. The command for this was not read today: **not confirmed**. The Secret Manager page in the console lists the versions.
 
 Expected gap: about the time the backend takes to roll out, usually a minute or two (**not confirmed**).
 

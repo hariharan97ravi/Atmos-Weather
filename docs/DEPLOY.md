@@ -22,14 +22,20 @@ browser ──> https://NAME.pages.dev  (Cloudflare Pages: the app's files)
 
 ## 1. Decide before you push anything
 
-1. **Git history.** The first two commits still contain the Python `.venv` folder. It holds no secret that we know of, but it is large and messy. Once the repository is pushed, removing it means rewriting public history. Decide **before the first push**: keep it, or rewrite those two commits with a history-rewriting tool (the `git filter-repo` family of commands). Do not rewrite without a backup copy of the folder.
-2. **Commit trailers.** Some commit messages end with `Co-Authored-By: Claude Opus 5.5` lines. Rewording them also rewrites history, so decide at the same time.
-3. **Address.** Every Pages project gets an address at `PROJECT-NAME.pages.dev`, and you choose the name when you create the project ([Pages custom domains](https://developers.cloudflare.com/pages/configuration/custom-domains/)).
+1. **Git history: the `.venv` folder.** Checked with git on 2026-12-02 **(run)**:
+   - The branch has 51 commits. Only the **second** one, `9f646fc` "docs: spec, rules and plan", contains the Python `.venv` folder (1,031 files under `.venv/`). The third, `1b70ac9`, removed it.
+   - It holds no secret that we know of, but anyone who clones the repository downloads it.
+   - Removing it means rewriting history with a history-rewriting tool (the `git filter-repo` family of commands). **A rewrite changes the ID of that commit and of every later commit (49 more).** Old IDs in notes and reports then point nowhere.
+   - Decide **before the first push**. After a push, a rewrite needs a force-push, and copies already cloned keep the old history.
+   - Keep a backup copy of the whole repository folder before any rewrite.
+2. **What every commit reveals.** Every commit records its author's name and email address. Here that is a personal email address on all 51 commits. After a push to a public repository, anyone can read it. Decide before the first push whether that is acceptable. Changing it is also a history rewrite, so do it together with item 1. GitHub's private-email options were not read today: **not confirmed**.
+3. **Commit trailers.** Commit messages end with `Co-Authored-By:` lines: 47 say `Claude Sonnet 5.5`, 2 say `Claude Opus 5.5` (`79d4397` and `22255b3`), and the first two commits have none (counted with git, **(run)**). Rewording them is also a history rewrite.
+4. **Address.** Every Pages project gets an address at `PROJECT-NAME.pages.dev`, and you choose the name when you create the project ([Pages custom domains](https://developers.cloudflare.com/pages/configuration/custom-domains/)).
    - Choose the name carefully. The installed app and the saved places live in the browser *for that exact address*. If the address ever changes, every user loses their saved places and must install the app again.
    - A real domain can be added later, but the same loss applies when users move to it.
    - Free domain services (for example DigitalPlat FreeDomain or eu.org) exist. What we know about them comes from blog posts, not from official terms: **not confirmed**. Read their terms before using one.
-4. **Money.** Open-Meteo's free API is for **non-commercial use only**: no ads and no charging ([Open-Meteo pricing](https://open-meteo.com/en/pricing)). If Atmos ever earns money, a paid Open-Meteo plan is required.
-5. **Accounts you need.** GitHub (code and CI), Cloudflare (Pages), and a container host. Google Cloud Run was the plan's example. Google Cloud may require a billing account even for free use. The pricing page could not be read today, so the free-tier amounts are **not confirmed**: check [Cloud Run pricing](https://cloud.google.com/run/pricing) yourself.
+5. **Money.** Open-Meteo's free API is for **non-commercial use only**: no ads and no charging ([Open-Meteo pricing](https://open-meteo.com/en/pricing)). If Atmos ever earns money, a paid Open-Meteo plan is required.
+6. **Accounts you need.** GitHub (code and CI), Cloudflare (Pages), and a container host. Google Cloud Run was the plan's example. Google Cloud may require a billing account even for free use. The pricing page could not be read today, so the free-tier amounts are **not confirmed**: check [Cloud Run pricing](https://cloud.google.com/run/pricing) yourself.
 
 ## 2. Put the code on GitHub
 
@@ -90,41 +96,73 @@ Read on 2026-12-02:
 - `--set-env-vars` replaces the whole list; `--env-vars-file` reads a YAML or `.env` file. Google recommends Secret Manager rather than environment variables for secrets ([environment variables](https://docs.cloud.google.com/run/docs/configuring/services/environment-variables)).
 - Secrets are exposed with `--update-secrets=ENV_VAR=SECRET_NAME:VERSION`. The service needs the `roles/secretmanager.secretAccessor` role. Pin a version number rather than `latest`, because `latest` is read when an instance starts ([secrets](https://docs.cloud.google.com/run/docs/configuring/services/secrets)).
 
-Steps (all **not run**). Only the flags cited above were checked today. The console screens, the Artifact Registry steps and the flags `--region`, `--port`, `--min` and `--allow-unauthenticated` are **not confirmed**. If one is refused, `gcloud run deploy --help` lists the current ones.
+Also read on 2026-12-02:
+- **Install gcloud:** on Windows, run the Google Cloud CLI installer (`GoogleCloudSDKInstaller.exe`). Then run `gcloud init`, which opens a browser to sign in and lets you pick the project. `gcloud config list` shows the active project ([install the gcloud CLI](https://docs.cloud.google.com/sdk/docs/install-sdk)).
+- **Create a secret:** `gcloud secrets create SECRET_ID --replication-policy="REPLICATION_POLICY"` ([create secrets](https://docs.cloud.google.com/secret-manager/docs/creating-and-accessing-secrets)).
+- **Add a version:** `gcloud secrets versions add SECRET_ID --data-file=...`. The page shows the value piped in with `--data-file=-`, and warns that typing it on the command line is "discouraged because it appears as plaintext in the list of processes" ([add a secret version](https://docs.cloud.google.com/secret-manager/docs/add-secret-version)).
+- **Which account reads the secret:** without a choice, Cloud Run uses the Compute Engine default service account `PROJECT_NUMBER-compute@developer.gserviceaccount.com`. Google recommends a user-managed service account with only the permissions it needs, set with `--service-account` ([service identity](https://docs.cloud.google.com/run/docs/securing/service-identity), [configure service identity](https://docs.cloud.google.com/run/docs/configuring/services/service-identity)).
+- **Grant access to one secret:** `gcloud secrets add-iam-policy-binding SECRET_ID --member="serviceAccount:SERVICE_ACCOUNT_EMAIL" --role="roles/secretmanager.secretAccessor"` ([manage access](https://docs.cloud.google.com/secret-manager/docs/manage-access-to-secrets)).
 
-1. In the Google Cloud console, create a project, link billing if asked, and choose one region close to most of your users.
-2. Store the secret in Secret Manager as `atmos-origin-secret` (version 1), and give the Cloud Run service account the Secret Accessor role.
-3. Build and push the image to Artifact Registry (create a Docker repository named `atmos` there first):
+Steps (all **not run**). Only the commands and flags cited above were checked today. **Not confirmed:**
+- the console screens and the Artifact Registry steps,
+- `gcloud iam service-accounts create`,
+- `--replication-policy=automatic`,
+- the flags `--region`, `--port`, `--min` and `--allow-unauthenticated`.
+
+If a command is refused, `gcloud help COMMAND` lists the current options. Run the commands in **Git Bash**. `read -rs` below keeps the secret off the screen, out of the shell history and out of the process list.
+
+1. Install gcloud and sign in: run the installer, then `gcloud init` and pick (or create) your project. In the console, link billing if asked, and choose one region close to most of your users.
+2. Create a service account for the backend and note its email (`atmos-api@PROJECT.iam.gserviceaccount.com`):
+   ```bash
+   gcloud iam service-accounts create atmos-api --display-name "Atmos API"
+   ```
+3. Store the origin secret as version 1 of `atmos-origin-secret`, and let only that account read it:
+   ```bash
+   gcloud secrets create atmos-origin-secret --replication-policy="automatic"
+   read -rs S                        # paste the secret, press Enter; nothing is shown
+   printf '%s' "$S" | gcloud secrets versions add atmos-origin-secret --data-file=-
+   unset S
+   gcloud secrets add-iam-policy-binding atmos-origin-secret \
+     --member="serviceAccount:atmos-api@PROJECT.iam.gserviceaccount.com" \
+     --role="roles/secretmanager.secretAccessor"
+   ```
+   `printf '%s'` adds no newline at the end, so the stored value is exactly the 64 characters.
+4. Build and push the image to Artifact Registry (create a Docker repository named `atmos` there first):
    ```bash
    gcloud auth configure-docker REGION-docker.pkg.dev
    docker build -f backend/Dockerfile -t REGION-docker.pkg.dev/PROJECT/atmos/api:v1 .
    docker push REGION-docker.pkg.dev/PROJECT/atmos/api:v1
    ```
-4. Write `atmos-env.yaml` **outside the repository folder** (the `.gitignore` does not cover this name):
+5. Write `atmos-env.yaml` **outside the repository folder** (the `.gitignore` does not cover this name):
    ```yaml
    APP_ENV: production
    ALLOWED_ORIGINS: '["https://PROJECT-NAME.pages.dev"]'
    MAINTENANCE_MODE: "false"
    ```
    It goes in a file because the JSON list contains characters that `--set-env-vars` splits on.
-5. Deploy:
+6. Deploy:
    ```bash
    gcloud run deploy atmos-api --image REGION-docker.pkg.dev/PROJECT/atmos/api:v1 \
      --region REGION --port 8080 --max 1 --min 0 \
+     --service-account atmos-api@PROJECT.iam.gserviceaccount.com \
      --allow-unauthenticated \
      --env-vars-file ../atmos-env.yaml \
      --update-secrets ORIGIN_SECRET=atmos-origin-secret:1
    ```
+   To change the secret later, add version 2 as in step 3 and run this same command with `atmos-origin-secret:2` (`docs/RUNBOOK.md`).
    - `--allow-unauthenticated` lets the Function reach it without Google sign-in; the origin secret is the lock.
    - Use `--min 1` instead of `--min 0` if you want to keep caches and budgets warm and accept the cost.
    - If `--max` is refused by your gcloud version, use `--max-instances 1`.
-6. Point the health check at `/health` if you add one. Cloud Run's default startup check behaviour was not read today: **not confirmed**.
-7. Note the service address (`https://atmos-api-....run.app`). This is `ORIGIN_URL`.
-8. Check it from your PC **(not run against a real host; the same script passed against the local container)**:
-   ```bash
-   ORIGIN_SECRET='PASTE-SECRET' scripts/smoke.sh https://YOUR-BACKEND-ADDRESS
-   ```
-   Paste the secret only into your own terminal. In PowerShell, run it from Git Bash instead.
+7. Point the health check at `/health` if you add one. Cloud Run's default startup check behaviour was not read today: **not confirmed**.
+8. Note the service address (`https://atmos-api-....run.app`). This is `ORIGIN_URL`.
+9. **Do not put the backend behind a Cloudflare-proxied hostname in another Cloudflare zone** (for example `api.yourdomain` with the orange cloud on). Cloudflare's docs say that a Worker subrequest from one Cloudflare zone to another gets `CF-Connecting-IP` set to `2a06:98c0:3600::103` ([HTTP headers](https://developers.cloudflare.com/fundamentals/reference/http-headers/)). Every visitor would then share one rate limit. Use the host's own address.
+10. Check it from your PC, in Git Bash **(not run against a real host; the same script passed against the local container)**:
+    ```bash
+    read -rs ORIGIN_SECRET; export ORIGIN_SECRET   # paste the secret, press Enter; nothing is shown
+    bash scripts/smoke.sh https://YOUR-BACKEND-ADDRESS
+    unset ORIGIN_SECRET
+    ```
+    Never type the secret inside a command line (`ORIGIN_SECRET=... bash ...`): it would be saved in the shell history. If that happens, delete the line from `~/.bash_history` and run `history -c`.
 
 ### Platform request logs record coordinates
 
@@ -160,8 +198,8 @@ Steps (**not run**; screens other than the ones cited above are **not confirmed*
    | `ORIGIN_URL` | `https://YOUR-BACKEND-ADDRESS` (no path, no trailing `?`, `#` or `@`) | **Encrypt** |
    | `ORIGIN_SECRET` | the secret from step 3 | **Encrypt** |
 
+   - Set `VITE_API_URL=/` and `NODE_VERSION=24` for **Preview** as well. The build fails on purpose if `VITE_API_URL` is missing, so without it every preview build (each push to another branch) fails. If you would rather have no previews at all, turn off preview deployments in the project's build settings. That setting was not read today: **not confirmed**.
    - Leave `ORIGIN_URL` and `ORIGIN_SECRET` **unset for Preview**. Preview deployments are public addresses too. Without these two values their `/api/` answers `500 {"error":"not_configured"}` and cannot spend your Open-Meteo budget.
-   - The build fails on purpose if `VITE_API_URL` is missing.
 4. Save, then deploy (or retry the latest deployment) so the new values are used.
 
 ## 6. Checks after the first deployment
@@ -182,8 +220,11 @@ Do these in order. Stop and fix anything that fails.
       for i in $(seq 70); do curl -s -o /dev/null -w "%{http_code}\n" "https://PROJECT-NAME.pages.dev/api/v1/weather?lat=51.5&lon=-0.1"; done | sort | uniq -c
       ```
       Expect about 60 `200` and about 10 `429`.
-   2. Within the same minute, open the site on a phone **on mobile data, with Wi-Fi off** (a different network). Weather must load normally.
-   3. If the phone also gets `429`, every visitor shares one limit: the backend sees Cloudflare's address, not the visitor's. Put the app in maintenance mode or accept the risk, and ask a developer for the fix: the Function sends the visitor IP in a custom header (for example `X-Atmos-Client-IP`), and the backend trusts that header only on requests that carry the correct origin secret. This is not built.
+   2. Within the same minute, on a phone **on mobile data, with Wi-Fi off** (a different network), open the site in a **private (incognito) tab**. A private tab has no saved forecast, so it cannot hide a failure behind old data. Allow location or search for a city.
+      - **Pass:** a forecast appears with **no** note starting "Updated ..." (such as "Updated just now" or "Updated 2 min ago") and no "saved forecast" note.
+      - **Fail:** an error screen, or a forecast with one of those notes. The note appears whenever the app could not get fresh data.
+      - Check 2 must have passed first, so that an Open-Meteo problem is not mistaken for a shared limit.
+   3. If it fails, every visitor shares one limit: the backend sees Cloudflare's address, not the visitor's. Put the app in maintenance mode or accept the risk, and ask a developer for the fix: the Function sends the visitor IP in a custom header (for example `X-Atmos-Client-IP`), and the backend trusts that header only on requests that carry the correct origin secret. This is not built.
 6. **Static files must not count as Function calls.** Pages creates `_routes.json` automatically when a `functions` folder exists, but the docs do not say what it contains ([Functions routing](https://developers.cloudflare.com/pages/functions/routing/)). After a day, compare the Functions request count in the Cloudflare dashboard with your visitors. If every page view counts, ask a developer to add `frontend/public/_routes.json` with `{"version": 1, "include": ["/api/*"], "exclude": []}`.
 7. **Freshness through the CDN (not confirmed).** The backend sends `Cache-Control` with the *remaining* freshness, so data held by a browser or CDN is at most 30 minutes plus 60 seconds old. Whether Cloudflare caches Function answers and adds an `Age` header was not checked. Run the `curl -i` from check 2 twice, a minute apart, and look for `Age` or `CF-Cache-Status` headers. Note what you see in `docs/RUNBOOK.md`.
 

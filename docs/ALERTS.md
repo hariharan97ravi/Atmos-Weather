@@ -17,7 +17,7 @@ Why not `/ready`:
 - On the backend directly, `/ready` needs the origin secret. Never give the secret to a monitoring service.
 
 The first monitor tests the whole chain: Pages, Function, secret, backend and cache. Its costs are small:
-- It keeps one map cell (London) warm, about 4.57 Open-Meteo calls per 30 minutes, roughly 220 a day of the 8,000.
+- It keeps the London forecast warm: one forecast fetch of about 3.57 weighted Open-Meteo calls per 30 minutes, roughly 171 a day of the 8,000. Air quality is a separate request and is not called by this monitor.
 - It makes 288 Function requests a day of the 100,000.
 
 Alert when: 2 checks in a row fail. A `200` with `"stale": true` in the body means Open-Meteo is failing or the budget ran out (`docs/RUNBOOK.md`). Alert on that too if the service can check the body.

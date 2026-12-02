@@ -18,7 +18,7 @@ python -m venv backend/.venv
 source backend/.venv/Scripts/activate        # macOS/Linux: source backend/.venv/bin/activate
 pip install -r backend/requirements-dev.txt
 ```
-Backend, each time (http://localhost:8000; with no `.env`, it runs in development mode with no origin secret):
+Backend, each time (http://localhost:8000). Run like this, the backend never reads `.env`: only `docker compose` does. It uses the defaults (development mode, no origin secret) plus any variables set in your shell.
 ```bash
 source backend/.venv/Scripts/activate
 cd backend && uvicorn app.main:app --reload --port 8000
@@ -58,7 +58,7 @@ Smoke test of a running production-mode container. Make a throw-away secret in t
 ```bash
 export ORIGIN_SECRET=$(openssl rand -hex 32)
 docker run -d --name atmos-smoke -e APP_ENV=production -e ORIGIN_SECRET -p 127.0.0.1:18080:8080 atmos-api:local
-scripts/smoke.sh http://127.0.0.1:18080
+bash scripts/smoke.sh http://127.0.0.1:18080
 docker rm -f atmos-smoke
 ```
 

@@ -74,7 +74,7 @@ jobs:
           export ORIGIN_SECRET
           docker run -d --name atmos-ci -e APP_ENV=production -e ORIGIN_SECRET -p 127.0.0.1:8080:8080 atmos-api:local
           for _ in $(seq 30); do curl -fsS http://127.0.0.1:8080/health >/dev/null 2>&1 && break; sleep 1; done
-          scripts/smoke.sh http://127.0.0.1:8080
+          bash scripts/smoke.sh http://127.0.0.1:8080
       - if: always()
         run: docker rm -f atmos-ci || true
 

@@ -168,10 +168,11 @@ pytest backend/tests -W error --cov=backend/app --cov-fail-under=80
 # frontend (e2e uses the installed Edge locally, Playwright's Chromium when CI is set)
 cd frontend && npm run lint && npm run type-check && npm test -- --run
 VITE_API_URL=https://api.example.com npm run build && npm run test:e2e && npm audit --audit-level=high
-# container, scripts, load test (repo root)
+# container, scripts, load test (back to the repo root)
+cd ..
 docker compose build
 python scripts/test_smoke.py && python scripts/scan_secrets.py && python scripts/test_scan_secrets.py
-ORIGIN_SECRET=<throw-away> scripts/smoke.sh <base-url>   # against a running production-mode container
+ORIGIN_SECRET=<throw-away> bash scripts/smoke.sh <base-url>   # against a running production-mode container
 docker compose --profile loadtest run --rm k6            # full sequence in loadtest/README.md
 ```
 
@@ -187,7 +188,7 @@ ORIGIN_SECRET=                     # required in production; same value as the P
 ALLOWED_ORIGINS=["https://atmos.example.com"]   # JSON list, exact origins, no '*'
 PORT=8080
 SENTRY_DSN=                        # optional; empty = off
-MAINTENANCE_MODE=false             # true/false (also 1/0, yes/no, on/off); blank fails startup
+MAINTENANCE_MODE=false             # true/false, 1/0, yes/no, y/n, on/off, t/f (any case); blank or spaces fail startup
 # Limits (defaults)
 RATE_LIMIT_PER_MIN=60
 SEARCH_LIMIT_PER_MIN=20

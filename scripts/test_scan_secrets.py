@@ -14,6 +14,12 @@ FAKES = {
     "hex.env.example": "ORIGIN_SECRET=" + "ab12" * 16,
     "conf.py": "API_KEY = '" + "k9" * 10 + "'",
     "github.md": "token: " + "ghp_" + "a1" * 20,
+    "jwt.ts": "const t = '" + "eyJ" + "hbGciOiJIUzI1" + "." + "eyJ" + "zdWIiOiIxMjM0" + "." + "SflKxwRJSMeKKF2QT4fw" + "';",
+    "bearer.sh": "curl -H 'Authorization: " + "Bearer " + "x7Yq2" * 5 + "'",
+    "pgp.asc": "-----BEGIN PGP " + "PRIVATE KEY BLOCK-----",
+    "upper_hex.env.example": "SECRET_KEY=" + "AB12" * 6,
+    "digit_hex.yml": "auth_token: " + "1234" * 5,
+    "upper_long_hex.txt": "value " + "C0FFEE" * 9,
 }
 
 
@@ -28,7 +34,8 @@ def repo_with(files: dict[str, str]) -> pathlib.Path:
 
 def test_clean_repo_passes() -> None:
     root = repo_with({"a.py": "secret = settings.origin_secret\nORIGIN_SECRET=replace-with-a-long-random-value\n",
-                      "b.txt": "image@sha256:" + "0f" * 32})
+                      "b.txt": "image@sha256:" + "0f" * 32,
+                      "c.md": "Send `Authorization: Bearer <token>`; TOKEN=${TOKEN}; LOG_ID(\"run\")\n"})
     assert scan(root) == []
 
 
