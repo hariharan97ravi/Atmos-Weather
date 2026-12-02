@@ -8,7 +8,7 @@
 import http from 'k6/http';
 import exec from 'k6/execution';
 import { check, sleep } from 'k6';
-import { Counter, Gauge } from 'k6/metrics';
+import { Counter, Rate } from 'k6/metrics';
 
 const API = __ENV.API_URL || 'http://api-loadtest:8080';
 const STALE_API = __ENV.STALE_API_URL || 'http://api-loadtest-stale:8080';
@@ -20,11 +20,23 @@ const NORMAL_CELLS = 8;
 // Enough simulated visitors that each stays far below 60 requests a minute.
 const NORMAL_IPS = 2000;
 
-const hitRatio = new Gauge('cache_hit_ratio');
+// Script code cannot read a Counter back, so the hit ratio is built from k6's own counts:
+// one `true` per answered normal request (N) and one `false` per upstream call (U), giving
+// rate = N / (N + U). "1 - U/N > 0.9" is the same as "rate > 1/1.1", i.e. rate > 0.9091.
+const hitRatio = new Rate('cache_hit_ratio');
 const upstreamCalls = new Counter('upstream_calls_normal');
 const abuseLimited = new Counter('abuse_rate_limited');
 
 const expect = (...codes) => ({ responseCallback: http.expectedStatuses(...codes) });
+
+// Stop the run early on a failure that makes the rest meaningless. The delay lets the
+// first samples arrive (a metric with none yet would count as failing).
+const abortSoon = (threshold) => ({ threshold, abortOnFail: true, delayAbortEval: '10s' });
+const afterHitRatio = (threshold) => ({
+  threshold,
+  abortOnFail: true,
+  delayAbortEval: `${NORMAL_S + 8}s`,
+});
 
 export const options = {
   scenarios: {
@@ -84,16 +96,24 @@ export const options = {
     // distinct_cells); 503 only for the cold cells of upstream_down. Anything else fails.
     http_req_failed: ['rate<0.01'],
     http_req_duration: ['p(95)<500'],
-    cache_hit_ratio: ['value>0.9'],
-    // The hit ratio divides by the planned request count, so none may be dropped.
+    // Hit ratio above 90% (see hitRatio). Evaluated for aborting only after hit_ratio ran.
+    cache_hit_ratio: [afterHitRatio('rate>0.9091')],
+    // Proves the API really used the mock: at least one call per cell, or a ratio of
+    // 100% would only mean the calls went somewhere else.
+    upstream_calls_normal: [afterHitRatio(`count>=${NORMAL_CELLS}`)],
+    'checks{scenario:hit_ratio}': [afterHitRatio('rate==1')],
     'dropped_iterations{scenario:normal}': ['count==0'],
     'checks{scenario:normal}': ['rate>0.99'],
     'http_reqs{scenario:one_ip_abuse}': ['count>100'],
     abuse_rate_limited: ['count>0'],
-    'checks{scenario:one_ip_abuse}': ['rate==1'],
-    'checks{scenario:other_ip_unaffected}': ['rate==1'],
+    'checks{scenario:one_ip_abuse}': [abortSoon('rate==1')],
+    'checks{scenario:other_ip_unaffected}': [abortSoon('rate==1')],
     'checks{scenario:distinct_cells}': ['rate==1'],
     'checks{scenario:upstream_down}': ['rate==1'],
+    // A scenario that never ran has no failed checks; these make sure each one did.
+    'http_reqs{scenario:other_ip_unaffected}': ['count>=30'],
+    'http_reqs{scenario:distinct_cells}': ['count>=32'],
+    'http_reqs{scenario:upstream_down}': ['count>=9'],
   },
 };
 
@@ -159,6 +179,8 @@ export function normal(data) {
   const air = get(API, 'air-quality', lat, lon, ip);
   check(weather, { 'weather 200': (r) => r.status === 200 });
   check(air, { 'air quality 200': (r) => r.status === 200 });
+  // Every answered request counts towards the denominator, whatever its status.
+  for (const res of [weather, air]) if (res.status !== 0) hitRatio.add(true);
 }
 
 export function abuse(data) {
@@ -179,11 +201,18 @@ export function otherIp(data) {
 }
 
 export function measureHitRatio() {
-  const counts = json(http.get(`${MOCK}/__count`));
-  const requests = RATE * NORMAL_S * 2;
+  const res = http.get(`${MOCK}/__count`);
+  const counts = json(res);
+  const readable = check(res, {
+    'hit ratio: /__count readable': (r) =>
+      r.status === 200 && counts !== null && Number.isInteger(counts.total),
+  });
+  if (!readable) {
+    throw new Error(`mock /__count unusable (status ${res.status}): hit ratio unknown`);
+  }
   upstreamCalls.add(counts.total);
-  hitRatio.add(1 - counts.total / requests);
-  console.log(`normal: ${requests} API requests, ${counts.total} upstream calls ${JSON.stringify(counts)}`);
+  for (let i = 0; i < counts.total; i++) hitRatio.add(false);
+  console.log(`normal: ${counts.total} upstream calls ${JSON.stringify(counts)}`);
 }
 
 export function distinctCells(data) {

@@ -45,7 +45,10 @@ services:
     ports:
       - "127.0.0.1:18091:8099"
     healthcheck:
-      disable: true # the image's check probes the API's /health, which the mock lacks
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8099/__count', timeout=2)"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
     <<: *hardening
 
   # The API image with real default limits and TTLs, pointed at the mock.
@@ -65,7 +68,14 @@ services:
       UPSTREAM_SEARCH_URL: http://mock-upstream:8099/v1/search
     ports:
       - "127.0.0.1:18090:8080"
-    depends_on: [mock-upstream]
+    depends_on:
+      mock-upstream:
+        condition: service_healthy
+    # The image's /health check, polled often so that k6 can start soon after `up`.
+    healthcheck:
+      interval: 2s
+      timeout: 3s
+      retries: 15
     <<: *hardening
 
   # Same, but forecasts go stale after 5 s instead of 1800 s. Used only by the
@@ -82,6 +92,14 @@ services:
     profiles: [loadtest]
     image: grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276
     command: ["run", "/scripts/k6-smoke.js"]
+    # Waits for all three on a cold start; `run k6` starts them if they are not up yet.
+    depends_on:
+      mock-upstream:
+        condition: service_healthy
+      api-loadtest:
+        condition: service_healthy
+      api-loadtest-stale:
+        condition: service_healthy
     environment:
       ORIGIN_SECRET: ${LOADTEST_ORIGIN_SECRET:-}
       NORMAL_RATE: ${NORMAL_RATE:-50}
