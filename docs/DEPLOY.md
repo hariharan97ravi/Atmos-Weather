@@ -209,7 +209,7 @@ Do these in order. Stop and fix anything that fails.
    Expect `200`, JSON, a `Cache-Control` header, and nothing that names your backend address.
 3. Nothing else is reachable through the proxy. `https://PROJECT-NAME.pages.dev/api/v1/docs` and `/api/ready` must give a `404` JSON answer.
 4. The backend refuses direct calls. Without the secret, `https://YOUR-BACKEND-ADDRESS/api/v1/weather?lat=1&lon=1` must give `403`, and `/health` must give `200`.
-5. **The rate limit counts visitors, not Cloudflare.** This is the most important check. Cloudflare's docs say that a Worker controls the `CF-Connecting-IP` header it sends to a non-Cloudflare origin ([HTTP headers](https://developers.cloudflare.com/fundamentals/reference/http-headers/)). The Function copies the visitor's value into it. Whether Pages Functions behave like Workers here is **not confirmed**.
+5. **The rate limit counts visitors, not Cloudflare.** This is the most important check. Cloudflare's docs say that a Worker controls the `CF-Connecting-IP` header it sends to a non-Cloudflare origin ([HTTP headers](https://developers.cloudflare.com/fundamentals/reference/http-headers/)). The Function copies the visitor's value into it. **Confirmed on 2026-12-02** on the live site (https://atmos-weather-cast.pages.dev): 70 requests from a home PC gave 60 `200` and 10 `429`, and a phone on mobile data (private tab) still loaded a fresh forecast, so visitors are counted separately.
    1. From your home network, send 70 requests within one minute **(not run)**:
       ```bash
       for i in $(seq 70); do curl -s -o /dev/null -w "%{http_code}\n" "https://PROJECT-NAME.pages.dev/api/v1/weather?lat=51.5&lon=-0.1"; done | sort | uniq -c

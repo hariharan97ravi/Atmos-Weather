@@ -37,3 +37,8 @@ test-results/
 .DS_Store
 Thumbs.db
 .impeccable/
+
+# wrangler files
+.wrangler
+.dev.vars*
+!.dev.vars.example
