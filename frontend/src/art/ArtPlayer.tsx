@@ -34,6 +34,21 @@ function Player({ mood, tier, asset }: ArtPlayerProps) {
   const [playing, setPlaying] = useState(false);
   const [video, setVideo] = useState<HTMLVideoElement | null>(null);
   const keptWhole = useRef(false);
+  const wholeFetch = useRef<AbortController | null>(null);
+
+  // Unmount or a new mood ends the whole-file download.
+  useEffect(() => () => wholeFetch.current?.abort(), []);
+
+  useEffect(() => {
+    if (!video) return;
+    // When the video goes, its download goes too: without sources, load() resets it and stops the network.
+    return () => {
+      // Still in the page: a development re-run of effects, not a removal.
+      if (video.isConnected) return;
+      video.querySelectorAll('source').forEach((source) => source.remove());
+      video.load();
+    };
+  }, [video]);
 
   useEffect(() => {
     if (!video) return;
@@ -58,11 +73,16 @@ function Player({ mood, tier, asset }: ArtPlayerProps) {
   const fail = () => setVideoFailed(true);
   const onPlaying = () => {
     setPlaying(true);
-    if (keptWhole.current || !video?.currentSrc) return;
-    keptWhole.current = true;
     // Browsers ask for video in byte ranges (206), which the service worker does not keep. One whole-file
-    // request lets it keep a full copy, so the art still plays offline.
-    void fetch(video.currentSrc).catch(() => {});
+    // request lets it keep a full copy, so the art still plays offline. No worker in control: nothing to keep it.
+    if (keptWhole.current || !video?.currentSrc || !navigator.serviceWorker?.controller) return;
+    keptWhole.current = true;
+    const controller = new AbortController();
+    wholeFetch.current = controller;
+    fetch(video.currentSrc, { signal: controller.signal })
+      // The worker keeps its own copy; the page needs none of the body.
+      .then((response) => response.body?.cancel())
+      .catch(() => {});
   };
   const showVideo = motion !== 'none' && !saveData() && poster === 'ready' && !videoFailed;
   const objectPosition = asset.focus ?? '50% 60%';

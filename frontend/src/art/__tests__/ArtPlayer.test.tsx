@@ -1,8 +1,10 @@
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
+import { StrictMode } from 'react';
 import { afterEach, beforeEach, expect, test, vi, type Mock } from 'vitest';
 import type { Mood } from '../../characters/moods';
 import type { Tier } from '../../lib/tier';
 import { ArtPlayer } from '../ArtPlayer';
+import css from '../companion.css?raw';
 import type { ArtAsset } from '../manifest';
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -18,21 +20,35 @@ const asset = (name: string): ArtAsset => ({ poster: `/art/${name}.webp`, mp4: `
 let play: Mock<(video: HTMLMediaElement) => Promise<void>>;
 let pause: Mock<(video: HTMLMediaElement) => void>;
 let fetched: string[];
+let signals: AbortSignal[];
+let bodiesCancelled: number;
+let load: Mock<(video: HTMLMediaElement) => void>;
+const MOODS: Mood[] = ['sunny_play', 'rain_splash', 'window_sad', 'night_sleep', 'idle'];
+const withServiceWorker = () =>
+  Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { controller: {} } });
 let intersect: (visible: boolean) => void = () => {};
 beforeEach(() => {
   reduced.on = false;
   fetched = [];
+  signals = [];
+  bodiesCancelled = 0;
   play = vi.fn(() => Promise.resolve());
   pause = vi.fn();
+  load = vi.fn();
+  vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(function (this: HTMLMediaElement) {
+    load(this);
+  });
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(function (this: HTMLMediaElement) {
     return play(this);
   });
   vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(function (this: HTMLMediaElement) {
     pause(this);
   });
-  vi.stubGlobal('fetch', (url: string) => {
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
     fetched.push(url);
-    return Promise.resolve(new Response(''));
+    if (init?.signal) signals.push(init.signal);
+    const body = new ReadableStream({ cancel: () => void bodiesCancelled++ });
+    return Promise.resolve(new Response(body));
   });
   vi.stubGlobal(
     'IntersectionObserver',
@@ -49,6 +65,7 @@ afterEach(() => {
   cleanup();
   setHidden(false);
   Reflect.deleteProperty(navigator, 'connection');
+  Reflect.deleteProperty(navigator, 'serviceWorker');
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -75,6 +92,7 @@ test('shows_placeholder_without_asset', () => {
 });
 
 test('poster_comes_before_video', async () => {
+  withServiceWorker();
   const { container } = player('sunny_play', 'high', asset('a'));
   const { img } = q(container);
   expect(img?.getAttribute('src')).toBe('/art/a.webp');
@@ -105,6 +123,73 @@ test('poster_comes_before_video', async () => {
   // The whole file once, so the service worker can keep a full copy (ranged answers are not cached).
   fireEvent.playing(video);
   expect(fetched).toEqual(['http://localhost/art/a.webm']);
+  // Only the service worker needs that copy: the page drops the body.
+  await flush();
+  expect(bodiesCancelled).toBe(1);
+});
+
+test('whole_video_fetch_needs_a_service_worker_and_stops_on_unmount', async () => {
+  // No service worker in control: nothing would keep the copy, so it is not downloaded twice.
+  const first = player('idle', 'high', asset('a'));
+  fireEvent.load(q(first.container).img!);
+  await flush();
+  const video = q(first.container).video!;
+  Object.defineProperty(video, 'currentSrc', { value: 'http://localhost/art/a.webm' });
+  fireEvent.playing(video);
+  expect(fetched).toEqual([]);
+  first.unmount();
+
+  withServiceWorker();
+  const view = player('idle', 'high', asset('b'));
+  fireEvent.load(q(view.container).img!);
+  await flush();
+  const second = q(view.container).video!;
+  Object.defineProperty(second, 'currentSrc', { value: 'http://localhost/art/b.webm' });
+  fireEvent.playing(second);
+  expect(fetched).toEqual(['http://localhost/art/b.webm']);
+  expect(signals[0]?.aborted).toBe(false);
+  // A new mood ends the old player, and its download with it.
+  view.rerender(<ArtPlayer mood="sunny_play" tier="high" asset={asset('c')} />);
+  await flush();
+  expect(signals[0]?.aborted).toBe(true);
+});
+
+test('removed_video_stops_downloading', async () => {
+  const view = player('idle', 'high', asset('a'));
+  fireEvent.load(q(view.container).img!);
+  await flush();
+  const video = q(view.container).video!;
+  load.mockClear();
+  // A failure removes the video: its sources go and load() drops the download.
+  fireEvent.error(video);
+  await flush();
+  expect(q(view.container).video).toBeNull();
+  expect(video.querySelectorAll('source')).toHaveLength(0);
+  expect(load).toHaveBeenCalledWith(video);
+
+  const other = player('rain_splash', 'high', asset('b'));
+  fireEvent.load(q(other.container).img!);
+  await flush();
+  const kept = q(other.container).video!;
+  load.mockClear();
+  other.unmount();
+  expect(kept.querySelectorAll('source')).toHaveLength(0);
+  expect(load).toHaveBeenCalledWith(kept);
+
+  // Development runs effects twice on mount; a video still in the page keeps its sources.
+  const strict = render(
+    <StrictMode>
+      <ArtPlayer mood="idle" tier="high" asset={asset('d')} />
+    </StrictMode>,
+  );
+  fireEvent.load(q(strict.container).img!);
+  await flush();
+  const live = q(strict.container).video!;
+  expect(live.querySelectorAll('source')).toHaveLength(2);
+  load.mockClear();
+  strict.unmount();
+  expect(live.querySelectorAll('source')).toHaveLength(0);
+  expect(load).toHaveBeenCalledWith(live);
 });
 
 test('focus_sets_the_crop', () => {
@@ -195,4 +280,59 @@ test('pauses_when_hidden', async () => {
   pause.mockClear();
   intersect(false);
   expect(pause).toHaveBeenCalledWith(video);
+});
+
+// The drawn placeholder, until a mood has approved art.
+
+test('placeholder_has_a_distinct_drawing_per_mood', () => {
+  const drawings = new Set<string>();
+  for (const mood of MOODS) {
+    const { container, unmount } = player(mood, 'high');
+    const drawing = q(container).placeholder!;
+    expect(drawing.getAttribute('data-placeholder')).toBe(mood);
+    expect(drawing.innerHTML.length).toBeGreaterThan(100);
+    drawings.add(drawing.innerHTML);
+    unmount();
+  }
+  expect(drawings.size).toBe(MOODS.length);
+});
+
+test('placeholder_is_decorative_and_takes_no_taps', () => {
+  const { container } = player('idle', 'high');
+  const root = container.firstElementChild as HTMLElement;
+  expect(root.className).toBe('atm-companion');
+  expect(root.getAttribute('aria-hidden')).toBe('true');
+  expect(container.querySelector('a, button, input, select, textarea, [tabindex]')).toBeNull();
+  expect(css).toMatch(/\.atm-companion\s*\{[^}]*pointer-events:\s*none/);
+});
+
+test('placeholder_motion_follows_tier_and_reduced_motion', () => {
+  for (const [tier, motion] of [['high', 'high'], ['medium', 'medium'], ['low', 'none']] as [Tier, string][]) {
+    const { container, unmount } = player('idle', tier);
+    expect((container.firstElementChild as HTMLElement).dataset.motion, tier).toBe(motion);
+    unmount();
+  }
+  reduced.on = true;
+  const { container } = player('idle', 'high');
+  expect((container.firstElementChild as HTMLElement).dataset.motion).toBe('none');
+  // Every animation is switched on only for a motion level, settles on medium, and rests when not running.
+  const animating = css.split('}').filter((rule) => /\banimation(-name)?:/.test(rule));
+  expect(animating.length).toBeGreaterThan(0);
+  for (const rule of animating) expect(rule).toMatch(/data-motion='(high|medium)'/);
+  expect(css).toMatch(/data-motion='medium'[^{]*\{[^}]*animation-iteration-count:\s*\d/);
+  expect(css).toMatch(/data-running='false'[^{]*\{[^}]*animation-play-state:\s*paused/);
+});
+
+test('placeholder_rests_off_screen_and_when_hidden', () => {
+  const { container } = player('idle', 'high');
+  const running = () => (container.firstElementChild as HTMLElement).dataset.running;
+  expect(running()).toBe('true');
+  intersect(false);
+  expect(running()).toBe('false');
+  intersect(true);
+  expect(running()).toBe('true');
+  setHidden(true);
+  expect(running()).toBe('false');
+  setHidden(false);
+  expect(running()).toBe('true');
 });
