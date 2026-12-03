@@ -6,7 +6,19 @@ A free weather app that runs in the browser and can be installed like an app (a 
 - Backend: FastAPI on Python 3.12 (`backend/`). A thin, cached and rate-limited layer over [Open-Meteo](https://open-meteo.com/), packaged as a Docker image.
 - Weather data by Open-Meteo, free for non-commercial use.
 
-Status: built and tested on one PC. **Not deployed yet.** See `docs/DEPLOY.md`.
+**Live:** https://atmos-weather-cast.pages.dev (frontend on Cloudflare Pages, backend on Google Cloud Run). Deployment steps: `docs/DEPLOY.md`.
+
+## Highlights
+
+- **Full stack, end to end.** React + TypeScript PWA (installable, offline last forecast) and a FastAPI backend, shipped as a Docker image.
+- **Safe by design.** The browser only talks to its own site. A Cloudflare Pages Function with an exact path allow-list adds a secret header, and the backend refuses everything without it. No secret in the frontend or in Git.
+- **Built to stay free.** Coordinates are rounded and cached, with per-visitor rate limits, a weighted Open-Meteo call budget, and stale data served when the source is down.
+- **Feels alive.** Animated tiles, gyroscope and mouse parallax, performance tiers, reduced-motion support, and a layout that fits one screen with no scrolling on a laptop.
+- **Tested.** About 358 backend tests (99.6% coverage), 323 frontend unit tests and 49 Playwright end-to-end tests, run by GitHub Actions on every push (backend, frontend, container smoke test, secret scan).
+
+**Stack:** React, TypeScript, Vite, Tailwind, Framer Motion, Vitest, Playwright, FastAPI, Pydantic, Docker, GitHub Actions, Cloud Run, Cloudflare Pages, Open-Meteo.
+
+**Known gaps:** the painted character artwork is still placeholder drawings; not yet tested on real iPhones, Safari or Firefox.
 
 ## Run it locally
 
